@@ -152,6 +152,23 @@ export type TodayData = {
 
 const num = (v: unknown): number => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 
+/**
+ * Next date a monthly bill falls due, given the day of the month it is paid on.
+ * Clamps to the last day of short months, so a bill due on the 31st still shows
+ * in February.
+ */
+function nextDueFromDay(dueDay: number, today: string): string | null {
+  if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) return null;
+  const [year, month, day] = today.split("-").map(Number);
+  const clamp = (y: number, m: number) => {
+    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return new Date(Date.UTC(y, m - 1, Math.min(dueDay, daysInMonth)));
+  };
+  let due = clamp(year, month);
+  if (due.getUTCDate() < day) due = clamp(year, month + 1);
+  return due.toISOString().slice(0, 10);
+}
+
 export async function getTodayData(): Promise<TodayData | null> {
   const supabase = await createClient();
   const {
@@ -334,23 +351,47 @@ export async function getTodayData(): Promise<TodayData | null> {
 
   const accounts = accountsRes.data ?? [];
   const assets = accounts.filter((a) => a.is_asset).reduce((s, a) => s + num(a.balance), 0);
-  const liabilities = accounts.filter((a) => !a.is_asset).reduce((s, a) => s + num(a.balance), 0);
+  // A liability balance may be entered either way round: some people type the
+  // amount they owe, others type a negative balance. What is owed is the
+  // magnitude, so net worth is assets minus that either way.
+  const liabilities = accounts
+    .filter((a) => !a.is_asset)
+    .reduce((s, a) => s + Math.abs(num(a.balance)), 0);
   const debts = debtsRes.data ?? [];
   const totalDebt = debts.reduce((s, d) => s + num(d.balance), 0);
 
-  const bills = billsRes.data ?? [];
-  const dueSoon = bills
-    .filter((b) => b.next_due_on && b.next_due_on <= in7)
-    .slice(0, 5)
-    .map((b) => ({
+  // Bills live in two tables: `bills` (finance module, has next_due_on) and
+  // `home_bills` (home module, has due_day). The dashboard reads both so a
+  // household bill shows up whichever module it was entered in.
+  const { data: homeBills } = await supabase
+    .from("home_bills")
+    .select("id, name, amount, due_day, frequency")
+    .eq("user_id", user.id);
+
+  const financeBills = billsRes.data ?? [];
+  const homeBillsDue = (homeBills ?? []).map((b) => ({
+    id: b.id as string,
+    name: b.name as string,
+    amount: num(b.amount),
+    nextDueOn: nextDueFromDay(Number(b.due_day), today),
+  }));
+  const allBills = [
+    ...financeBills.map((b) => ({
       id: b.id as string,
       name: b.name as string,
       amount: num(b.amount),
       nextDueOn: (b.next_due_on as string) ?? null,
-    }));
-  const monthlyTotal = bills
-    .filter((b) => (b.frequency ?? "monthly") === "monthly")
-    .reduce((s, b) => s + num(b.amount), 0);
+    })),
+    ...homeBillsDue,
+  ];
+  const dueSoon = allBills
+    .filter((b) => b.nextDueOn && b.nextDueOn <= in7)
+    .sort((a, b) => (a.nextDueOn as string).localeCompare(b.nextDueOn as string))
+    .slice(0, 5);
+  const monthlyTotal = [
+    ...financeBills.filter((b) => (b.frequency ?? "monthly") === "monthly"),
+    ...(homeBills ?? []).filter((b) => (b.frequency ?? "monthly") === "monthly"),
+  ].reduce((s, b) => s + num(b.amount), 0);
 
   const session = sessionsRes.data;
   let exercisesLogged = 0;
@@ -454,7 +495,7 @@ export async function getTodayData(): Promise<TodayData | null> {
       })),
       memberCount: (membersRes.data ?? []).length,
     },
-    bills: { hasData: bills.length > 0, dueSoon, monthlyTotal },
+    bills: { hasData: allBills.length > 0, dueSoon, monthlyTotal },
     goals: {
       hasData: (goalsRes.data ?? []).length > 0,
       active: (goalsRes.data ?? []).map((g) => ({
