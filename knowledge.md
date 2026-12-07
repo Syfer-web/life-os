@@ -40,4 +40,12 @@ Env vars are stored in the Vercel project (set through the API, plain, all three
 ## Build state
 - Architecture + central Today dashboard: SHIPPED and verified live.
 - Every module route exists and reads its own tables; the screens that fill them are the next steps.
-- Food + exercise reference data: seed SQL being produced; apply to public.foods / public.exercises.
+- Reference data is LOADED: 161 foods (per 100 g, 14 categories, raw/cooked/as_sold) and
+  43 exercises (home equipment, bodyweight alternative on every equipment exercise).
+  Source SQL is committed at supabase/seed/seed_foods.sql and seed_exercises.sql, both
+  re-runnable with ON CONFLICT DO NOTHING.
+- foods.source is honest: 'USDA FDC', 'McCance & Widdowson', or an explicit
+  'recipe estimate' / 'Product label estimate'. Never claim an estimate is measured.
+- exercises.demo_url is NULL on every row: no video URL has been verified.
+- exercises.equipment is free text ('dumbbells or filled water bottles', 'backpack or
+  dumbbells', ...). Filter with ILIKE, do not assume an enum.
