@@ -66,7 +66,7 @@ export default function SignupPage() {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2.5 text-sm"
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-[var(--border)] bg-transparent px-3 py-2.5 text-base"
               />
             </label>
             <label className="block text-xs muted">
@@ -77,7 +77,7 @@ export default function SignupPage() {
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2.5 text-sm"
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-[var(--border)] bg-transparent px-3 py-2.5 text-base"
               />
             </label>
             <label className="block text-xs muted">
@@ -89,7 +89,7 @@ export default function SignupPage() {
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2.5 text-sm"
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-[var(--border)] bg-transparent px-3 py-2.5 text-base"
               />
             </label>
             {error ? <p className="text-sm text-[var(--warn)]">{error}</p> : null}

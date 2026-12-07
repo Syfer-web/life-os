@@ -11,7 +11,7 @@ import {
   WorkoutForm,
 } from "@/components/forms";
 import { getTodayData } from "@/lib/dashboard";
-import { longDateIn, money } from "@/lib/date";
+import { dateTimeIn, longDateIn, money } from "@/lib/date";
 import { plural, shortTime } from "@/lib/health";
 import type { ModuleKey } from "@/lib/modules";
 
@@ -183,7 +183,9 @@ export default async function TodayPage() {
         <Card title="Weight">
           {d.weight.hasData && d.weight.latestKg !== null ? (
             <div className="mb-3 flex items-center gap-4">
-              <Ring pct={d.weight.progressPct ?? 0} label="Progress to target weight" />
+              {d.weight.progressPct === null ? null : (
+                <Ring pct={d.weight.progressPct} label="Progress to target weight" />
+              )}
               <div className="text-sm">
                 <p className="text-xl font-semibold">{d.weight.latestKg.toFixed(1)} kg</p>
                 <p className="muted">
@@ -221,9 +223,11 @@ export default async function TodayPage() {
                 </span>
               </p>
               <p className="muted">
-                {d.nutrition.kcalRemaining >= 0
-                  ? `${d.nutrition.kcalRemaining.toLocaleString("en-GB")} kcal remaining`
-                  : `${Math.abs(d.nutrition.kcalRemaining).toLocaleString("en-GB")} kcal over`}
+                {d.nutrition.targetsSet
+                  ? d.nutrition.kcalRemaining >= 0
+                    ? `${d.nutrition.kcalRemaining.toLocaleString("en-GB")} kcal remaining`
+                    : `${Math.abs(d.nutrition.kcalRemaining).toLocaleString("en-GB")} kcal over`
+                  : "No calorie target set — add one in Settings."}
               </p>
               <p className="muted">
                 {d.nutrition.carbsG}g carbs · {d.nutrition.fatG}g fat · {d.nutrition.fibreG}g fibre
@@ -245,9 +249,11 @@ export default async function TodayPage() {
                 <span className="text-sm font-normal muted">/ {d.nutrition.proteinTargetG}g</span>
               </p>
               <p className="muted">
-                {d.nutrition.proteinRemainingG > 0
-                  ? `${d.nutrition.proteinRemainingG}g to go`
-                  : "target reached"}
+                {d.nutrition.targetsSet
+                  ? d.nutrition.proteinRemainingG > 0
+                    ? `${d.nutrition.proteinRemainingG}g to go`
+                    : "target reached"
+                  : "No protein target set."}
               </p>
             </div>
           </div>
@@ -386,7 +392,7 @@ export default async function TodayPage() {
               {d.family.upcoming.map((e) => (
                 <li key={e.id} className="flex justify-between gap-2">
                   <span className="truncate">{e.title}</span>
-                  <span className="shrink-0 muted">{e.startsAt.slice(0, 10)}</span>
+                  <span className="shrink-0 muted">{dateTimeIn(e.startsAt, d.timezone)}</span>
                 </li>
               ))}
             </ul>
@@ -495,7 +501,7 @@ export default async function TodayPage() {
               {d.reminders.upcoming.map((r) => (
                 <li key={r.id} className="flex justify-between gap-2">
                   <span className="truncate">{r.title}</span>
-                  <span className="shrink-0 muted">{r.remindAt.slice(0, 16).replace("T", " ")}</span>
+                  <span className="shrink-0 muted">{dateTimeIn(r.remindAt, d.timezone)}</span>
                 </li>
               ))}
             </ul>

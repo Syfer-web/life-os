@@ -66,13 +66,50 @@ export function longDateIn(isoDate: string, timeZone: string): string {
   }).format(new Date(Date.UTC(y, m - 1, d, 12)));
 }
 
+/** The user's local date for an instant, as YYYY-MM-DD. */
+export function localDateOf(iso: string, timeZone: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: safeTimeZone(timeZone),
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+/** "7 Dec 2026, 09:00" in the user's own time zone. */
+export function dateTimeIn(iso: string, timeZone: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso.slice(0, 16).replace("T", " ");
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: safeTimeZone(timeZone),
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+}
+
 export function money(amount: number | null | undefined, currency = "GBP"): string {
   if (amount === null || amount === undefined) return "—";
   const code = CURRENCY_CODES.has(currency.toUpperCase()) ? currency.toUpperCase() : null;
+  // Whole amounts read better without pence, but rounding £0.49 to "£0" is a
+  // lie, so anything with pence keeps two decimal places.
+  const hasPence = !Number.isInteger(amount);
   // An unrecognised code must not put a made-up symbol on screen: show the
   // number on its own rather than "ZZZ 1,240".
   return new Intl.NumberFormat(
     "en-GB",
-    code ? { style: "currency", currency: code, maximumFractionDigits: 0 } : { maximumFractionDigits: 0 },
+    code
+      ? {
+          style: "currency",
+          currency: code,
+          minimumFractionDigits: hasPence ? 2 : 0,
+          maximumFractionDigits: 2,
+        }
+      : { maximumFractionDigits: 2 },
   ).format(amount);
 }

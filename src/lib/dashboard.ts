@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { addDays, greetingIn, startOfMonth, todayIn } from "@/lib/date";
+import { addDays, greetingIn, localDateOf, startOfMonth, todayIn } from "@/lib/date";
 import { mergeBills, netWorthFrom } from "@/lib/finance";
 import { isLastNight, plural } from "@/lib/health";
 import type { ModuleKey } from "@/lib/modules";
@@ -33,6 +33,8 @@ export type NutritionSummary = {
   fibreG: number;
   kcalTarget: number;
   proteinTargetG: number;
+  /** False when the person has not set these, so the UI can say so. */
+  targetsSet: boolean;
   kcalRemaining: number;
   proteinRemainingG: number;
   entryCount: number;
@@ -185,6 +187,7 @@ export async function getTodayData(): Promise<TodayData | null> {
   const timezone = (profile.timezone as string) || "Europe/London";
   const today = todayIn(timezone);
   const monthStart = startOfMonth(today);
+  const monthEnd = addDays(startOfMonth(addDays(today, 32)), -1);
   const in7 = addDays(today, 7);
 
   const [
@@ -246,12 +249,14 @@ export async function getTodayData(): Promise<TodayData | null> {
       .from("income_entries")
       .select("amount")
       .eq("user_id", user.id)
-      .gte("received_on", monthStart),
+      .gte("received_on", monthStart)
+      .lte("received_on", monthEnd),
     supabase
       .from("expense_entries")
       .select("amount")
       .eq("user_id", user.id)
-      .gte("spent_on", monthStart),
+      .gte("spent_on", monthStart)
+      .lte("spent_on", monthEnd),
     supabase.from("debts").select("balance, account_id").eq("user_id", user.id),
     supabase
       .from("bills")
@@ -261,10 +266,12 @@ export async function getTodayData(): Promise<TodayData | null> {
       .from("family_events")
       .select("id, title, starts_at, category")
       .eq("user_id", user.id)
-      .gte("starts_at", `${today}T00:00:00Z`)
-      .lte("starts_at", `${in7}T23:59:59Z`)
+      // Widened by a day each side: the bounds are UTC, so an event that is
+      // "today" in the user's own time zone can sit outside a UTC window.
+      .gte("starts_at", `${addDays(today, -1)}T00:00:00Z`)
+      .lte("starts_at", `${addDays(in7, 1)}T23:59:59Z`)
       .order("starts_at", { ascending: true })
-      .limit(5),
+      .limit(20),
     supabase.from("family_members").select("id").eq("user_id", user.id),
     supabase
       .from("goals")
@@ -321,10 +328,15 @@ export async function getTodayData(): Promise<TodayData | null> {
   const remainingKg =
     latestKg !== null && targetKg !== null ? Number((latestKg - targetKg).toFixed(2)) : null;
   const progressPct =
-    startingKg !== null && targetKg !== null && latestKg !== null && startingKg > targetKg
+    startingKg !== null && targetKg !== null && latestKg !== null && startingKg !== targetKg
       ? Math.max(
           0,
-          Math.min(100, Math.round(((startingKg - latestKg) / (startingKg - targetKg)) * 100)),
+          Math.min(
+            100,
+            Math.round(
+              ((latestKg - startingKg) / (targetKg - startingKg)) * 100,
+            ),
+          ),
         )
       : null;
 
@@ -366,7 +378,8 @@ export async function getTodayData(): Promise<TodayData | null> {
     const { count } = await supabase
       .from("exercise_performance")
       .select("id", { count: "exact", head: true })
-      .eq("session_id", session.id);
+      .eq("session_id", session.id)
+      .eq("user_id", user.id);
     exercisesLogged = count ?? 0;
   }
 
@@ -407,6 +420,11 @@ export async function getTodayData(): Promise<TodayData | null> {
       fibreG: Math.round(foods.reduce((s, f) => s + num(f.fibre_g), 0)),
       kcalTarget,
       proteinTargetG,
+      targetsSet:
+        profile.calorie_target !== null &&
+        profile.calorie_target !== undefined &&
+        profile.protein_target_g !== null &&
+        profile.protein_target_g !== undefined,
       kcalRemaining: Math.round(kcalTarget - kcal),
       proteinRemainingG: Math.round(proteinTargetG - proteinG),
       entryCount: foods.length,
@@ -459,7 +477,13 @@ export async function getTodayData(): Promise<TodayData | null> {
     },
     family: {
       hasData: (membersRes.data ?? []).length > 0 || (eventsRes.data ?? []).length > 0,
-      upcoming: (eventsRes.data ?? []).map((e) => ({
+      upcoming: (eventsRes.data ?? [])
+        .filter((e) => {
+          const local = localDateOf(e.starts_at as string, timezone);
+          return local >= today && local <= in7;
+        })
+        .slice(0, 5)
+        .map((e) => ({
         id: e.id as string,
         title: e.title as string,
         startsAt: e.starts_at as string,

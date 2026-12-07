@@ -156,5 +156,7 @@ export const MODULE_BY_KEY = Object.fromEntries(
 ) as Record<ModuleKey, ModuleDef>;
 
 export function isModuleKey(value: string): value is ModuleKey {
-  return value in MODULE_BY_KEY;
+  // `value in obj` is true for every Object.prototype member ("constructor",
+  // "toString", "__proto__"), which made those routes throw instead of 404.
+  return Object.hasOwn(MODULE_BY_KEY, value);
 }

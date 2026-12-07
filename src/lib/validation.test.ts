@@ -10,6 +10,7 @@ import {
   taskModuleSchema,
 } from "@/lib/validation";
 import { money, safeTimeZone, todayIn } from "@/lib/date";
+import { isModuleKey } from "@/lib/modules";
 
 const form = (fields: Record<string, string>) => {
   const fd = new FormData();
@@ -148,12 +149,30 @@ describe("module keys", () => {
     expect(moduleKeySchema.safeParse("yachts").success).toBe(false);
     expect(taskModuleSchema.safeParse("yachts").success).toBe(false);
   });
+
+  it("rejects names that only exist on Object.prototype", () => {
+    // `value in obj` is true for these, which used to make /constructor throw
+    // a 500 instead of returning a 404.
+    for (const name of ["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"]) {
+      expect(isModuleKey(name)).toBe(false);
+      expect(moduleKeySchema.safeParse(name).success).toBe(false);
+    }
+  });
 });
 
 describe("time zone and currency helpers", () => {
   it("recognises real values", () => {
     expect(isValidTimeZone("Europe/London")).toBe(true);
     expect(isValidCurrency("gbp")).toBe(true);
+  });
+
+  it("keeps pence so a small amount is not shown as zero", () => {
+    expect(money(0.49, "GBP")).toBe("£0.49");
+    expect(money(12.5, "GBP")).toBe("£12.50");
+  });
+
+  it("still shows whole amounts without pence", () => {
+    expect(money(8010, "GBP")).toBe("£8,010");
   });
 
   it("falls back instead of throwing on a bad value", () => {

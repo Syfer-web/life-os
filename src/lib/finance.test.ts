@@ -117,6 +117,17 @@ describe("mergeBills", () => {
     expect(result.monthlyTotal).toBe(215);
   });
 
+  it("leaves out a bill whose stored date has already passed", () => {
+    const result = mergeBills(
+      [{ id: "f1", name: "Old bill", amount: 40, next_due_on: "2026-01-05", frequency: "monthly" }],
+      [],
+      today,
+      horizon,
+    );
+    expect(result.dueSoon).toHaveLength(0);
+    expect(result.monthlyTotal).toBe(40);
+  });
+
   it("leaves out bills due after the horizon", () => {
     const result = mergeBills(
       [{ id: "f1", name: "Rent", amount: 1150, next_due_on: "2027-01-01", frequency: "monthly" }],

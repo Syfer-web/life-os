@@ -33,7 +33,7 @@ function useAction<T extends (fd: FormData) => Promise<{ ok: boolean; error?: st
  * is allowed to be smaller than that.
  */
 const INPUT =
-  "mt-1 w-full min-h-[44px] rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm";
+  "mt-1 w-full min-h-[44px] rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-base";
 const BUTTON =
   "min-h-[44px] shrink-0 rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium transition hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5";
 const PRIMARY =
@@ -49,7 +49,13 @@ function Feedback({ state }: { state: ActionState }) {
       </p>
     );
   }
-  if (state?.ok) return <p className={SAVED}>Saved.</p>;
+  if (state?.ok) {
+    return (
+      <p role="status" className={SAVED}>
+        Saved.
+      </p>
+    );
+  }
   return null;
 }
 
@@ -70,8 +76,7 @@ export function WeightForm({ today, latestKg }: { today: string; latestKg: numbe
             min="20"
             max="400"
             required
-            defaultValue={latestKg ?? undefined}
-            placeholder="e.g. 95.4"
+            placeholder={latestKg ? `last: ${latestKg.toFixed(1)}` : "e.g. 95.4"}
             className={INPUT}
           />
         </label>
@@ -251,7 +256,7 @@ export function TaskForm() {
           maxLength={200}
           aria-label="Add a task for today"
           placeholder="Add a task for today"
-          className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
+          className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-base"
         />
         <input type="hidden" name="module_key" value="core" />
         <button type="submit" disabled={pending} className={BUTTON}>
@@ -268,7 +273,8 @@ export function TaskList({
 }: {
   tasks: Array<{ id: string; title: string; moduleKey: string; done: boolean; timeBlock: string | null }>;
 }) {
-  const [pending, start] = useTransition();
+  const [, start] = useTransition();
+  const [pendingId, setPendingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (tasks.length === 0) {
     return (
@@ -285,13 +291,15 @@ export function TaskList({
             <input
               type="checkbox"
               checked={t.done}
-              disabled={pending}
+              disabled={pendingId === t.id}
               onChange={(e) => {
                 const next = e.target.checked;
+                setPendingId(t.id);
                 start(() => {
                   void (async () => {
                     const r = await toggleTask(t.id, next);
                     setError(r.ok ? null : (r.error ?? "Could not update that task."));
+                    setPendingId(null);
                   })();
                 });
               }}
@@ -305,15 +313,17 @@ export function TaskList({
           {t.timeBlock ? <span className="text-xs muted">{t.timeBlock}</span> : null}
           <button
             type="button"
-            disabled={pending}
-            onClick={() =>
+            disabled={pendingId === t.id}
+            onClick={() => {
+              setPendingId(t.id);
               start(() => {
                 void (async () => {
                   const r = await deleteTask(t.id);
                   setError(r.ok ? null : (r.error ?? "Could not remove that task."));
+                  setPendingId(null);
                 })();
-              })
-            }
+              });
+            }}
             className="min-h-[44px] shrink-0 px-2 text-xs muted hover:text-[var(--warn)]"
           >
             Remove
@@ -374,8 +384,8 @@ export function StepsForm({ current }: { current: number }) {
   const [state, formAction, pending] = useAction(logSteps);
   return (
     <form action={formAction} className="space-y-2">
-      <div className="flex items-end gap-2">
-        <label className="min-w-0 flex-1 text-xs muted" htmlFor="steps">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="min-w-[8rem] flex-1 text-xs muted" htmlFor="steps">
           Steps today
           <input
             id="steps"
@@ -498,7 +508,7 @@ export function ModuleToggles({ enabled }: { enabled: ModuleKey[] }) {
               aria-label={`${m.label} module`}
               className={`min-h-[44px] min-w-[64px] shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
                 on
-                  ? "bg-[var(--good)]/15 text-[var(--good)]"
+                  ? "bg-[var(--good)]/15 text-[var(--ink)]"
                   : "border border-[var(--border)] text-[var(--muted)]"
               }`}
             >

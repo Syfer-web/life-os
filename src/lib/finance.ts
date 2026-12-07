@@ -146,7 +146,10 @@ export function mergeBills(
 
   const all = [...byKey.values()];
   const dueSoon = all
-    .filter((b) => b.nextDueOn && b.nextDueOn <= horizon)
+    // A stored date that has already passed is overdue, not "due soon"; the
+    // app never advances next_due_on, so without the lower bound a stale bill
+    // would sit in this list forever.
+    .filter((b) => b.nextDueOn && b.nextDueOn >= today && b.nextDueOn <= horizon)
     .sort((a, b) => (a.nextDueOn as string).localeCompare(b.nextDueOn as string))
     .slice(0, 5);
   const monthlyTotal = all

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isLastNight, plural, shortTime, sleepDurationMinutes } from "@/lib/health";
+import { dateTimeIn, localDateOf } from "@/lib/date";
 
 describe("sleepDurationMinutes", () => {
   it("measures a night that crosses midnight", () => {
@@ -65,6 +66,25 @@ describe("isLastNight", () => {
 
   it("does not count a missing night", () => {
     expect(isLastNight(null, "2026-12-07")).toBe(false);
+  });
+});
+
+describe("time zone aware rendering", () => {
+  it("reads an instant as the user's own date, not UTC", () => {
+    // 23:30 on the 6th in London is still the 6th, though UTC has rolled over.
+    expect(localDateOf("2026-12-06T23:30:00Z", "Europe/London")).toBe("2026-12-06");
+    // The same instant is already the 7th in Tokyo.
+    expect(localDateOf("2026-12-06T23:30:00Z", "Asia/Tokyo")).toBe("2026-12-07");
+  });
+
+  it("shows a time in the user's own zone", () => {
+    expect(dateTimeIn("2026-12-07T08:00:00Z", "Europe/London")).toContain("08:00");
+    expect(dateTimeIn("2026-12-07T08:00:00Z", "Asia/Tokyo")).toContain("17:00");
+  });
+
+  it("does not throw on a bad value", () => {
+    expect(localDateOf("not a date", "Europe/London")).toBe("not a date");
+    expect(dateTimeIn("not a date", "Mars/Olympus")).toBe("not a date");
   });
 });
 
