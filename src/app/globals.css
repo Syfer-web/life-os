@@ -12,6 +12,13 @@
   --navy-ink: #e8edf5;
   --good: #15803d;
   --warn: #b45309;
+  --bad: #b91c1c;
+  --info: #1d4ed8;
+  /* Recessed surfaces: a panel that sits behind the cards rather than on top. */
+  --sunken: #f1efe9;
+  --tint-good: #eef5f0;
+  --tint-warn: #fbf1e3;
+  --track: #e9e6df;
 }
 
 .dark {
@@ -24,6 +31,12 @@
   --navy-ink: #e8edf5;
   --good: #4ade80;
   --warn: #fbbf24;
+  --bad: #f87171;
+  --info: #60a5fa;
+  --sunken: #0f1728;
+  --tint-good: #12241a;
+  --tint-warn: #2a2113;
+  --track: #1e2a40;
 }
 
 html,
@@ -37,6 +50,40 @@ body {
   border: 1px solid var(--border);
   border-radius: 1rem;
   box-shadow: 0 1px 2px rgb(16 28 46 / 0.04), 0 8px 24px -16px rgb(16 28 46 / 0.18);
+}
+
+/* A card holding a number the owner acts on. Sits slightly higher than the
+   rest, and lifts under the pointer so the page has a physical feel. */
+.card-metric {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow:
+    0 1px 2px rgb(16 28 46 / 0.06),
+    0 14px 30px -20px rgb(16 28 46 / 0.35);
+}
+
+/* A panel that reads as background: briefings, summaries, notes. */
+.card-insight {
+  background: var(--sunken);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+
+@media (hover: hover) {
+  .card,
+  .card-metric {
+    transition:
+      transform 180ms ease,
+      box-shadow 180ms ease;
+  }
+  .card:hover,
+  .card-metric:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      0 2px 4px rgb(16 28 46 / 0.06),
+      0 18px 36px -22px rgb(16 28 46 / 0.4);
+  }
 }
 
 .muted {

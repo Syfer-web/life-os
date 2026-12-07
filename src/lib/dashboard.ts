@@ -155,7 +155,7 @@ export type TodayData = {
   tasks: TasksSummary;
   reminders: RemindersSummary;
   career: CareerSummary;
-  briefing: string[];
+  briefing: BriefingLine[];
   /** Tables that could not be read. Rendered as a banner, never as "no data". */
   errors: string[];
 };
@@ -574,65 +574,84 @@ export async function getTodayData(): Promise<TodayData | null> {
  * says what they mean. When the assistant module ships it takes this over
  * with a model, and the rule-based version stays as the fallback.
  */
-function buildBriefing(d: TodayData): string[] {
-  const lines: string[] = [];
+/**
+ * One line of the daily briefing.
+ *
+ * `kind` lets the page group the day instead of printing a flat list: things
+ * that need attention, things already done, and plain information.
+ */
+export type BriefingLine = {
+  text: string;
+  kind: "attention" | "done" | "info";
+};
+
+function buildBriefing(d: TodayData): BriefingLine[] {
+  const lines: BriefingLine[] = [];
+  const add = (kind: BriefingLine["kind"], text: string) => lines.push({ kind, text });
 
   if (d.weight.hasData && d.weight.latestKg !== null) {
     const delta =
       d.weight.previousKg !== null
         ? ` (${(d.weight.latestKg - d.weight.previousKg >= 0 ? "+" : "")}${(d.weight.latestKg - d.weight.previousKg).toFixed(1)} kg on your previous entry)`
         : "";
-    lines.push(`Latest weight is ${d.weight.latestKg.toFixed(1)} kg${delta}.`);
+    add("info", `Latest weight is ${d.weight.latestKg.toFixed(1)} kg${delta}.`);
     if (d.weight.remainingKg !== null && d.weight.remainingKg > 0) {
-      lines.push(`${d.weight.remainingKg.toFixed(1)} kg to go to reach your target.`);
+      add("info", `${d.weight.remainingKg.toFixed(1)} kg to go to reach your target.`);
     } else if (d.weight.remainingKg !== null) {
-      lines.push("You are at or below your target weight.");
+      add("done", "You are at or below your target weight.");
     }
   } else {
-    lines.push("No weight logged yet. Weighing in takes ten seconds and is the single most useful thing you can record.");
+    add("attention", "No weight logged yet. Weighing in takes ten seconds and is the single most useful thing you can record.");
   }
 
   if (d.nutrition.hasData) {
-    lines.push(
+    add(
+      "info",
       `${d.nutrition.kcal.toLocaleString("en-GB")} of ${d.nutrition.kcalTarget.toLocaleString("en-GB")} kcal logged, ${d.nutrition.proteinG} of ${d.nutrition.proteinTargetG} g protein.`,
     );
     if (d.nutrition.proteinRemainingG > 0) {
-      lines.push(`You have ${d.nutrition.proteinRemainingG} g of protein left today.`);
+      add("attention", `You have ${d.nutrition.proteinRemainingG} g of protein left today.`);
     }
   } else {
-    lines.push("Nothing logged in your food diary today.");
+    add("attention", "Nothing logged in your food diary today.");
   }
 
   if (d.activity.hasData) {
-    lines.push(
-      d.activity.stepsRemaining > 0
-        ? `${d.activity.steps.toLocaleString("en-GB")} steps so far, ${d.activity.stepsRemaining.toLocaleString("en-GB")} to reach today's target.`
-        : `Step target reached: ${d.activity.steps.toLocaleString("en-GB")} steps.`,
-    );
+    if (d.activity.stepsRemaining > 0) {
+      add(
+        "attention",
+        `${d.activity.steps.toLocaleString("en-GB")} steps so far, ${d.activity.stepsRemaining.toLocaleString("en-GB")} to reach today's target.`,
+      );
+    } else {
+      add("done", `Step target reached: ${d.activity.steps.toLocaleString("en-GB")} steps.`);
+    }
   }
 
   if (d.sleep.hasData && !d.sleep.isLastNight) {
-    lines.push(`Your last sleep entry is from ${d.sleep.sleptOn}, not last night.`);
+    add("attention", `Your last sleep entry is from ${d.sleep.sleptOn}, not last night.`);
   }
 
   if (d.workout.hasData) {
-    lines.push(
-      d.workout.completed
-        ? `Today's workout is done${d.workout.durationMin ? ` in ${d.workout.durationMin} minutes` : ""}.`
-        : `Today's workout (${d.workout.name}) is logged but not marked complete.`,
-    );
+    if (d.workout.completed) {
+      add(
+        "done",
+        `Today's workout is done${d.workout.durationMin ? ` in ${d.workout.durationMin} minutes` : ""}.`,
+      );
+    } else {
+      add("attention", `Today's workout (${d.workout.name}) is logged but not marked complete.`);
+    }
   }
 
   if (d.bills.dueSoon.length > 0) {
-    lines.push(`${plural(d.bills.dueSoon.length, "bill")} due within seven days.`);
+    add("attention", `${plural(d.bills.dueSoon.length, "bill")} due within seven days.`);
   }
 
   if (d.family.upcoming.length > 0) {
-    lines.push(`${plural(d.family.upcoming.length, "family commitment")} in the next week.`);
+    add("info", `${plural(d.family.upcoming.length, "family commitment")} in the next week.`);
   }
 
   if (lines.length === 0) {
-    lines.push("Nothing is logged yet today. Start with your weight, then add a task or a meal.");
+    add("info", "Nothing is logged yet today. Start with your weight, then add a task or a meal.");
   }
 
   return lines;

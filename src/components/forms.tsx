@@ -145,7 +145,7 @@ export function FoodForm() {
             className={INPUT}
           />
         </label>
-        <button type="submit" disabled={pending} className={BUTTON}>
+        <button type="submit" disabled={pending} className={PRIMARY}>
           {pending ? "Adding" : "Add"}
         </button>
       </div>
@@ -184,7 +184,7 @@ export function SleepForm({ bedtime, wakeTime }: { bedtime: string | null; wakeT
           />
         </label>
       </div>
-      <button type="submit" disabled={pending} className={BUTTON}>
+      <button type="submit" disabled={pending} className={PRIMARY}>
         {pending ? "Saving" : "Save sleep"}
       </button>
       <Feedback state={state} />
@@ -235,7 +235,7 @@ export function WorkoutForm({ name, durationMin }: { name: string | null; durati
           Completed
         </label>
       </div>
-      <button type="submit" disabled={pending} className={BUTTON}>
+      <button type="submit" disabled={pending} className={PRIMARY}>
         {pending ? "Saving" : "Save session"}
       </button>
       <Feedback state={state} />
@@ -259,7 +259,7 @@ export function TaskForm() {
           className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-base"
         />
         <input type="hidden" name="module_key" value="core" />
-        <button type="submit" disabled={pending} className={BUTTON}>
+        <button type="submit" disabled={pending} className={PRIMARY}>
           Add
         </button>
       </div>
@@ -412,7 +412,7 @@ export function StepsForm({ current }: { current: number }) {
           />
         </label>
       </div>
-      <button type="submit" disabled={pending} className={BUTTON}>
+      <button type="submit" disabled={pending} className={PRIMARY}>
         {pending ? "Saving" : "Save steps"}
       </button>
       <Feedback state={state} />

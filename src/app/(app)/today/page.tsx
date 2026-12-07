@@ -18,23 +18,48 @@ import type { ModuleKey } from "@/lib/modules";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Three card roles, so the page is not a wall of identical boxes: a metric
+ * card carries a number the owner acts on, an insight panel sits behind the
+ * cards as background, and the default is a plain utility card.
+ */
 function Card({
   title,
   children,
   action,
+  variant = "default",
 }: {
   title: string;
   children: React.ReactNode;
   action?: React.ReactNode;
+  variant?: "default" | "metric" | "insight";
 }) {
+  const surface =
+    variant === "metric" ? "card-metric" : variant === "insight" ? "card-insight" : "card";
   return (
-    <section className="card p-4">
+    <section className={`${surface} p-4`}>
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium">{title}</h2>
+        <h2 className="text-sm font-semibold">{title}</h2>
         {action}
       </div>
       {children}
     </section>
+  );
+}
+
+function HeroTile({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/[0.08] p-3">
+      <p className="text-xs uppercase tracking-wide text-slate-400">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums text-white sm:text-3xl">{value}</p>
+      <p className="mt-0.5 text-xs text-slate-300">{sub}</p>
+    </div>
+  );
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <h2 className="text-xs font-semibold uppercase tracking-[0.18em] muted">{children}</h2>
   );
 }
 
@@ -117,7 +142,7 @@ function Ring({ pct, label }: { pct: number; label: string }) {
       role="img"
       aria-label={`${label}: ${Math.round(clamped)} percent`}
     >
-      <circle cx="32" cy="32" r={r} fill="none" stroke="var(--border)" strokeWidth="6" />
+      <circle cx="32" cy="32" r={r} fill="none" stroke="var(--track)" strokeWidth="6" />
       <circle
         cx="32"
         cy="32"
@@ -175,6 +200,10 @@ export default async function TodayPage() {
   // Settings promises that switching a module off hides it from the dashboard.
   const on = (key: ModuleKey) => d.enabledModules.includes(key);
 
+  const attention = d.briefing.filter((l) => l.kind === "attention");
+  const done = d.briefing.filter((l) => l.kind === "done");
+  const info = d.briefing.filter((l) => l.kind === "info");
+
   return (
     <div className="space-y-6">
       {d.errors.length > 0 ? (
@@ -195,50 +224,116 @@ export default async function TodayPage() {
 
       <InstallHint />
 
-      {/* Welcome */}
-      <header className="space-y-1">
-        <p className="text-xs uppercase tracking-wide muted">{longDateIn(d.today, d.timezone)}</p>
-        <h1 className="text-2xl font-semibold tracking-tight">
+      {/* Hero: the day at a glance, before any detail */}
+      <header className="rounded-2xl bg-[var(--navy)] p-5 text-[var(--navy-ink)] sm:p-7">
+        <p className="text-xs uppercase tracking-[0.18em] text-slate-400">
+          {longDateIn(d.today, d.timezone)}
+        </p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
           {d.greeting}
           {d.displayName ? `, ${d.displayName.split(" ")[0]}` : ""}
         </h1>
-        <p className="text-sm muted">
-          {d.weight.hasData && d.weight.latestKg !== null
-            ? `${d.weight.latestKg.toFixed(1)} kg now` +
-              (d.weight.targetKg ? `, target ${d.weight.targetKg.toFixed(0)} kg` : "") +
-              (d.weight.remainingKg !== null && d.weight.remainingKg > 0
-                ? `, ${d.weight.remainingKg.toFixed(1)} kg to go.`
-                : ".")
-            : "Nothing is logged yet today. Start with your weight."}
-        </p>
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <HeroTile
+            label="Weight"
+            value={d.weight.latestKg !== null ? `${d.weight.latestKg.toFixed(1)} kg` : "—"}
+            sub={
+              d.weight.remainingKg !== null && d.weight.remainingKg > 0
+                ? `${d.weight.remainingKg.toFixed(1)} kg to go`
+                : d.weight.targetKg
+                  ? "at or below target"
+                  : "no target set"
+            }
+          />
+          <HeroTile
+            label="Calories"
+            value={d.nutrition.kcal.toLocaleString("en-GB")}
+            sub={
+              d.nutrition.targetsSet
+                ? `of ${d.nutrition.kcalTarget.toLocaleString("en-GB")} kcal`
+                : "no target set"
+            }
+          />
+          <HeroTile
+            label="Steps"
+            value={d.activity.steps.toLocaleString("en-GB")}
+            sub={
+              d.activity.stepsRemaining > 0
+                ? `${d.activity.stepsRemaining.toLocaleString("en-GB")} to go`
+                : "target reached"
+            }
+          />
+          <HeroTile
+            label="Habits"
+            value={`${doneCount} of ${habits.length}`}
+            sub="done today"
+          />
+        </div>
       </header>
 
-      {/* Briefing */}
-      <section className="card p-4">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-sm font-medium">Today&apos;s briefing</h2>
-          <span className="text-[11px] muted">from your stored data</span>
+      {/* Briefing, grouped so the eye finds what needs doing first */}
+      <section className="card-insight p-4 sm:p-5">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Today</h2>
+          <span className="text-xs muted">from your stored data</span>
         </div>
-        <ul className="space-y-1.5 text-sm">
-          {d.briefing.map((line, i) => (
-            <li key={i} className="flex gap-2">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--good)]" />
-              <span>{line}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {attention.length > 0 ? (
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-[var(--warn)]">
+                Needs attention
+              </p>
+              <ul className="mt-1.5 space-y-1.5 text-sm">
+                {attention.map((line, i) => (
+                  <li key={`a${i}`} className="flex gap-2">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--warn)]" />
+                    <span>{line.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {done.length > 0 ? (
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-[var(--good)]">
+                Done today
+              </p>
+              <ul className="mt-1.5 space-y-1.5 text-sm">
+                {done.map((line, i) => (
+                  <li key={`d${i}`} className="flex gap-2">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--good)]" />
+                    <span>{line.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+        {info.length > 0 ? (
+          <ul className="mt-4 space-y-1.5 border-t border-[var(--border)] pt-3 text-sm muted">
+            {info.map((line, i) => (
+              <li key={`i${i}`} className="flex gap-2">
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--border)]" />
+                <span>{line.text}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </section>
 
       {/* Performance cards */}
+      <SectionLabel>Log today</SectionLabel>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Card title="Weight">
+        <Card title="Weight" variant="metric">
           {d.weight.hasData && d.weight.latestKg !== null ? (
             <div className="mb-3 flex items-center gap-4">
               {d.weight.progressPct === null ? null : (
                 <Ring pct={d.weight.progressPct} label="Progress to target weight" />
               )}
               <div className="text-sm">
-                <p className="text-xl font-semibold">{d.weight.latestKg.toFixed(1)} kg</p>
+                <p className="text-2xl font-semibold tabular-nums">
+                  {d.weight.latestKg.toFixed(1)} kg
+                </p>
                 <p className="muted">
                   {d.weight.previousKg !== null
                     ? `previous ${d.weight.previousKg.toFixed(1)} kg`
@@ -264,11 +359,11 @@ export default async function TodayPage() {
           <WeightForm today={d.today} latestKg={d.weight.latestKg} />
         </Card>
 
-        <Card title="Calories">
+        <Card title="Calories" variant="metric">
           <div className="flex items-center gap-4">
             <Ring pct={kcalPct} label="Calories against target" />
             <div className="text-sm">
-              <p className="text-xl font-semibold">
+              <p className="text-2xl font-semibold tabular-nums">
                 {d.nutrition.kcal.toLocaleString("en-GB")}{" "}
                 <span className="text-sm font-normal muted">
                   / {d.nutrition.kcalTarget.toLocaleString("en-GB")} kcal
@@ -292,11 +387,11 @@ export default async function TodayPage() {
           <FoodForm />
         </Card>
 
-        <Card title="Protein">
+        <Card title="Protein" variant="metric">
           <div className="flex items-center gap-4">
             <Ring pct={proteinPct} label="Protein against target" />
             <div className="text-sm">
-              <p className="text-xl font-semibold">
+              <p className="text-2xl font-semibold tabular-nums">
                 {d.nutrition.proteinG}g{" "}
                 <span className="text-sm font-normal muted">/ {d.nutrition.proteinTargetG}g</span>
               </p>
@@ -311,8 +406,8 @@ export default async function TodayPage() {
           </div>
         </Card>
 
-        <Card title="Steps">
-          <p className="text-xl font-semibold">
+        <Card title="Steps" variant="metric">
+          <p className="text-2xl font-semibold tabular-nums">
             {d.activity.steps.toLocaleString("en-GB")}{" "}
             <span className="text-sm font-normal muted">
               / {d.activity.stepTarget.toLocaleString("en-GB")}
@@ -326,8 +421,8 @@ export default async function TodayPage() {
           <StepsForm current={d.activity.steps} />
         </Card>
 
-        <Card title="Water">
-          <p className="text-xl font-semibold">
+        <Card title="Water" variant="metric">
+          <p className="text-2xl font-semibold tabular-nums">
             {(d.water.ml / 1000).toFixed(2)} L{" "}
             <span className="text-sm font-normal muted">/ {(d.water.targetMl / 1000).toFixed(1)} L</span>
           </p>
@@ -353,10 +448,10 @@ export default async function TodayPage() {
           <WorkoutForm name={d.workout.name} durationMin={d.workout.durationMin} />
         </Card>
 
-        <Card title="Sleep">
+        <Card title="Sleep" variant="metric">
           {d.sleep.hasData ? (
             <div className="text-sm">
-              <p className="text-xl font-semibold">
+              <p className="text-2xl font-semibold tabular-nums">
                 {d.sleep.durationMin !== null
                   ? `${Math.floor(d.sleep.durationMin / 60)}h ${d.sleep.durationMin % 60}m`
                   : "—"}
@@ -377,7 +472,7 @@ export default async function TodayPage() {
           <SleepForm bedtime={shortTime(d.sleep.bedtime)} wakeTime={shortTime(d.sleep.wakeTime)} />
         </Card>
 
-        <Card title="Daily completion">
+        <Card title="Daily completion" variant="metric">
           <div className="flex items-center gap-4">
             <Ring pct={score} label="Daily completion" />
             <p className="text-sm muted">
@@ -389,7 +484,7 @@ export default async function TodayPage() {
               <li key={h.label} className="flex items-center gap-2">
                 <span
                   className={`h-2 w-2 rounded-full ${
-                    h.done ? "bg-[var(--good)]" : "bg-[var(--border)]"
+                    h.done ? "bg-[var(--good)]" : "bg-[var(--track)]"
                   }`}
                 />
                 <span className={h.done ? "" : "muted"}>{h.label}</span>
@@ -408,6 +503,7 @@ export default async function TodayPage() {
       </Card>
 
       {/* Cross-module */}
+      <SectionLabel>Everything else</SectionLabel>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {on("finance") ? (
         <Card
@@ -442,8 +538,8 @@ export default async function TodayPage() {
           {d.family.upcoming.length > 0 ? (
             <ul className="space-y-1 text-sm">
               {d.family.upcoming.map((e) => (
-                <li key={e.id} className="flex justify-between gap-2">
-                  <span className="truncate">{e.title}</span>
+                <li key={e.id} className="flex justify-between gap-3">
+                  <span className="line-clamp-2">{e.title}</span>
                   <span className="shrink-0 muted">{dateTimeIn(e.startsAt, d.timezone)}</span>
                 </li>
               ))}
@@ -466,8 +562,8 @@ export default async function TodayPage() {
           {d.bills.dueSoon.length > 0 ? (
             <ul className="space-y-1 text-sm">
               {d.bills.dueSoon.map((b) => (
-                <li key={b.id} className="flex justify-between gap-2">
-                  <span className="truncate">{b.name}</span>
+                <li key={b.id} className="flex justify-between gap-3">
+                  <span className="line-clamp-2">{b.name}</span>
                   <span className="shrink-0 muted">
                     {money(b.amount, d.currency)} · {b.nextDueOn ?? "—"}
                   </span>
@@ -493,13 +589,13 @@ export default async function TodayPage() {
             <ul className="space-y-2 text-sm">
               {d.goals.active.map((g) => (
                 <li key={g.id}>
-                  <div className="flex justify-between gap-2">
-                    <span className="truncate">{g.title}</span>
+                  <div className="flex justify-between gap-3">
+                    <span className="line-clamp-2">{g.title}</span>
                     {g.deadline ? <span className="shrink-0 muted">{g.deadline}</span> : null}
                   </div>
                   {g.target ? (
                     <>
-                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--border)]">
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--track)]">
                         <div
                           className="h-full bg-[var(--good)]"
                           style={{
@@ -551,8 +647,8 @@ export default async function TodayPage() {
           {d.reminders.upcoming.length > 0 ? (
             <ul className="space-y-1 text-sm">
               {d.reminders.upcoming.map((r) => (
-                <li key={r.id} className="flex justify-between gap-2">
-                  <span className="truncate">{r.title}</span>
+                <li key={r.id} className="flex justify-between gap-3">
+                  <span className="line-clamp-2">{r.title}</span>
                   <span className="shrink-0 muted">{dateTimeIn(r.remindAt, d.timezone)}</span>
                 </li>
               ))}
