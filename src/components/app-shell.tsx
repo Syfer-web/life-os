@@ -1,0 +1,174 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import {
+  Activity,
+  Briefcase,
+  Home,
+  LayoutDashboard,
+  Moon,
+  Plane,
+  Settings,
+  Sparkles,
+  Sun,
+  Target,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
+import { MODULES, type ModuleKey } from "@/lib/modules";
+
+const ICONS: Record<string, LucideIcon> = {
+  LayoutDashboard,
+  Wallet,
+  Users,
+  Activity,
+  Briefcase,
+  Home,
+  Plane,
+  Target,
+  Sparkles,
+};
+
+export function AppShell({
+  children,
+  displayName,
+  email,
+  enabledModules,
+}: {
+  children: React.ReactNode;
+  displayName: string | null;
+  email: string | null;
+  enabledModules: ModuleKey[];
+}) {
+  const pathname = usePathname();
+  const [dark, setDark] = useState(false);
+
+  useEffect(() => {
+    setDark(document.documentElement.classList.contains("dark"));
+  }, []);
+
+  function toggleTheme() {
+    const next = !dark;
+    setDark(next);
+    document.documentElement.classList.toggle("dark", next);
+    try {
+      localStorage.setItem("life-os-theme", next ? "dark" : "light");
+    } catch {}
+  }
+
+  const visible = MODULES.filter(
+    (m) => m.key === "today" || enabledModules.includes(m.key),
+  );
+  const mobileNav = visible.slice(0, 5);
+
+  return (
+    <div className="flex min-h-dvh">
+      {/* Desktop sidebar */}
+      <aside className="hidden w-64 shrink-0 flex-col justify-between bg-[var(--navy)] p-4 text-[var(--navy-ink)] lg:flex">
+        <div>
+          <div className="px-2 pb-6">
+            <p className="text-lg font-semibold tracking-tight">LIFE OS</p>
+            <p className="mt-0.5 truncate text-xs text-slate-400">
+              {displayName || email || "Your life, one place"}
+            </p>
+          </div>
+          <nav className="space-y-1">
+            {visible.map((m) => {
+              const Icon = ICONS[m.icon] ?? LayoutDashboard;
+              const active = m.href === "/" ? pathname === "/" : pathname.startsWith(m.href);
+              return (
+                <Link
+                  key={m.key}
+                  href={m.href}
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition ${
+                    active
+                      ? "bg-white/10 font-medium text-white"
+                      : "text-slate-300 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {m.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="space-y-1">
+          <Link
+            href="/settings"
+            className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition ${
+              pathname.startsWith("/settings")
+                ? "bg-white/10 font-medium text-white"
+                : "text-slate-300 hover:bg-white/5 hover:text-white"
+            }`}
+          >
+            <Settings className="h-4 w-4" />
+            Settings
+          </Link>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-white/5 hover:text-white"
+          >
+            {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {dark ? "Light mode" : "Dark mode"}
+          </button>
+        </div>
+      </aside>
+
+      {/* Content */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3 lg:hidden">
+          <p className="text-sm font-semibold tracking-tight">LIFE OS</p>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+              className="rounded-lg p-2 text-[var(--muted)] hover:bg-black/5 dark:hover:bg-white/5"
+            >
+              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+            <Link
+              href="/settings"
+              aria-label="Settings"
+              className="rounded-lg p-2 text-[var(--muted)] hover:bg-black/5 dark:hover:bg-white/5"
+            >
+              <Settings className="h-4 w-4" />
+            </Link>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-24 sm:px-6 lg:px-8 lg:pb-10">
+          {children}
+        </main>
+
+        {/* Mobile bottom nav */}
+        <nav className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-md items-center justify-around px-2 pt-2">
+            {mobileNav.map((m) => {
+              const Icon = ICONS[m.icon] ?? LayoutDashboard;
+              const active = m.href === "/" ? pathname === "/" : pathname.startsWith(m.href);
+              return (
+                <Link
+                  key={m.key}
+                  href={m.href}
+                  className={`flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] ${
+                    active ? "font-medium text-[var(--ink)]" : "text-[var(--muted)]"
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                  {m.label}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      </div>
+    </div>
+  );
+}
