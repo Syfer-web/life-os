@@ -1,24 +1,31 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { todayIn } from "@/lib/date";
 import {
   blankToUndefined,
+  foodSchema,
   moduleKeySchema,
   profileInputFrom,
   profileSchema,
+  sleepSchema,
   stepsSchema,
   taskModuleSchema,
+  workoutSchema,
 } from "@/lib/validation";
+import { sleepDurationMinutes } from "@/lib/health";
 
 async function requireUser() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not signed in");
+  // A session that expired mid-use has to send the person back to sign in;
+  // throwing here shows a raw error inside whichever form they were using.
+  if (!user) redirect("/login");
   const { data: profile } = await supabase
     .from("profiles")
     .select("timezone")
@@ -53,7 +60,7 @@ export async function logWeight(formData: FormData) {
   );
   if (error) return { ok: false, error: error.message };
 
-  revalidatePath("/");
+  revalidatePath("/today");
   return { ok: true };
 }
 
@@ -83,7 +90,7 @@ export async function addTask(formData: FormData) {
   });
   if (error) return { ok: false, error: error.message };
 
-  revalidatePath("/");
+  revalidatePath("/today");
   return { ok: true };
 }
 
@@ -95,7 +102,7 @@ export async function toggleTask(id: string, done: boolean) {
     .eq("id", id)
     .eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/");
+  revalidatePath("/today");
   return { ok: true };
 }
 
@@ -103,7 +110,7 @@ export async function deleteTask(id: string) {
   const { supabase, user } = await requireUser();
   const { error } = await supabase.from("daily_tasks").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/");
+  revalidatePath("/today");
   return { ok: true };
 }
 
@@ -118,7 +125,7 @@ export async function addWater(amountMl: number) {
     amount_ml: Math.round(amountMl),
   });
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/");
+  revalidatePath("/today");
   return { ok: true };
 }
 
@@ -142,7 +149,106 @@ export async function logSteps(formData: FormData) {
     { onConflict: "user_id,logged_on" },
   );
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/");
+  revalidatePath("/today");
+  return { ok: true };
+}
+
+export async function logFood(formData: FormData) {
+  const { supabase, user, today } = await requireUser();
+  const parsed = foodSchema.safeParse({
+    name: formData.get("name"),
+    meal_category: formData.get("meal_category"),
+    kcal: formData.get("kcal"),
+    protein_g: blankToUndefined(formData.get("protein_g")) ?? 0,
+    carbs_g: blankToUndefined(formData.get("carbs_g")) ?? 0,
+    fat_g: blankToUndefined(formData.get("fat_g")) ?? 0,
+    fibre_g: blankToUndefined(formData.get("fibre_g")) ?? 0,
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the values and try again." };
+  }
+
+  const { error } = await supabase.from("food_diary_entries").insert({
+    user_id: user.id,
+    logged_on: today,
+    meal_category: parsed.data.meal_category,
+    name: parsed.data.name,
+    quantity: 1,
+    unit: "portion",
+    kcal: parsed.data.kcal,
+    protein_g: parsed.data.protein_g,
+    carbs_g: parsed.data.carbs_g,
+    fat_g: parsed.data.fat_g,
+    fibre_g: parsed.data.fibre_g,
+    // The numbers were typed in rather than read from a food database.
+    is_estimate: true,
+    estimate_source: "quick log",
+  });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/today");
+  return { ok: true };
+}
+
+export async function logSleep(formData: FormData) {
+  const { supabase, user, today } = await requireUser();
+  const parsed = sleepSchema.safeParse({
+    bedtime: formData.get("bedtime"),
+    wake_time: formData.get("wake_time"),
+    quality: blankToUndefined(formData.get("quality")),
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the times and try again." };
+  }
+
+  const { error } = await supabase.from("sleep_entries").upsert(
+    {
+      user_id: user.id,
+      slept_on: today,
+      bedtime: parsed.data.bedtime,
+      wake_time: parsed.data.wake_time,
+      duration_min: sleepDurationMinutes(parsed.data.bedtime, parsed.data.wake_time),
+      quality: parsed.data.quality ?? null,
+    },
+    { onConflict: "user_id,slept_on" },
+  );
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/today");
+  return { ok: true };
+}
+
+export async function logWorkout(formData: FormData) {
+  const { supabase, user, today } = await requireUser();
+  const parsed = workoutSchema.safeParse({
+    name: formData.get("name"),
+    duration_min: blankToUndefined(formData.get("duration_min")),
+    completed: formData.get("completed") === "on",
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the values and try again." };
+  }
+
+  // One session per day: update the one already logged rather than adding a
+  // second, which would make the dashboard's single-session read ambiguous.
+  const { data: existing } = await supabase
+    .from("workout_sessions")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("session_date", today)
+    .maybeSingle();
+
+  const row = {
+    user_id: user.id,
+    session_date: today,
+    name: parsed.data.name,
+    duration_min: parsed.data.duration_min ?? null,
+    completed: parsed.data.completed,
+  };
+
+  const { error } = existing
+    ? await supabase.from("workout_sessions").update(row).eq("id", existing.id).eq("user_id", user.id)
+    : await supabase.from("workout_sessions").insert(row);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/today");
   return { ok: true };
 }
 

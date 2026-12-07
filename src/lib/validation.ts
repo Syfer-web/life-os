@@ -113,6 +113,40 @@ export function profileInputFrom(formData: FormData): Record<string, string | nu
   return out;
 }
 
+export const MEAL_CATEGORIES = [
+  "breakfast",
+  "lunch",
+  "afternoon_snack",
+  "dinner",
+  "snack",
+] as const;
+
+export const foodSchema = z.object({
+  name: z.string().trim().min(1, "Give the food a name.").max(120),
+  meal_category: z.enum(MEAL_CATEGORIES),
+  kcal: z.coerce.number().min(0, "Calories cannot be negative.").max(5000),
+  protein_g: z.coerce.number().min(0).max(400).optional().default(0),
+  carbs_g: z.coerce.number().min(0).max(600).optional().default(0),
+  fat_g: z.coerce.number().min(0).max(400).optional().default(0),
+  fibre_g: z.coerce.number().min(0).max(200).optional().default(0),
+});
+
+const timeString = z
+  .string()
+  .regex(/^\d{1,2}:\d{2}(:\d{2})?$/, "Use a time like 23:10.");
+
+export const sleepSchema = z.object({
+  bedtime: timeString,
+  wake_time: timeString,
+  quality: z.coerce.number().int().min(1).max(5).optional(),
+});
+
+export const workoutSchema = z.object({
+  name: z.string().trim().min(1, "Give the session a name.").max(120),
+  duration_min: z.coerce.number().int().min(0).max(600).optional(),
+  completed: z.coerce.boolean().optional().default(true),
+});
+
 export const stepsSchema = z.object({
   steps: z.coerce
     .number()

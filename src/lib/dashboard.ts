@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { addDays, greetingIn, startOfMonth, todayIn } from "@/lib/date";
 import { mergeBills, netWorthFrom } from "@/lib/finance";
+import { isLastNight, plural } from "@/lib/health";
 import type { ModuleKey } from "@/lib/modules";
 
 /**
@@ -54,6 +55,8 @@ export type WaterSummary = {
 
 export type SleepSummary = {
   hasData: boolean;
+  /** True only when the entry is from this morning or yesterday morning. */
+  isLastNight: boolean;
   durationMin: number | null;
   targetHours: number;
   bedtime: string | null;
@@ -149,6 +152,8 @@ export type TodayData = {
   reminders: RemindersSummary;
   career: CareerSummary;
   briefing: string[];
+  /** Tables that could not be read. Rendered as a banner, never as "no data". */
+  errors: string[];
 };
 
 const num = (v: unknown): number => (typeof v === "number" ? v : Number(v ?? 0) || 0);
@@ -234,7 +239,8 @@ export async function getTodayData(): Promise<TodayData | null> {
       .select("id, name, completed, duration_min")
       .eq("user_id", user.id)
       .eq("session_date", today)
-      .maybeSingle(),
+      .order("created_at", { ascending: false })
+      .limit(1),
     supabase.from("finance_accounts").select("balance, is_asset, account_type").eq("user_id", user.id),
     supabase
       .from("income_entries")
@@ -291,7 +297,8 @@ export async function getTodayData(): Promise<TodayData | null> {
       .select("employer, role, is_current")
       .eq("user_id", user.id)
       .eq("is_current", true)
-      .maybeSingle(),
+      .order("started_on", { ascending: false })
+      .limit(1),
     supabase
       .from("job_applications")
       .select("id, status")
@@ -353,7 +360,7 @@ export async function getTodayData(): Promise<TodayData | null> {
     in7,
   );
 
-  const session = sessionsRes.data;
+  const session = sessionsRes.data?.[0] ?? null;
   let exercisesLogged = 0;
   if (session?.id) {
     const { count } = await supabase
@@ -419,6 +426,7 @@ export async function getTodayData(): Promise<TodayData | null> {
     },
     sleep: {
       hasData: Boolean(sleepRes.data),
+      isLastNight: isLastNight(sleepRes.data?.slept_on as string | undefined, today),
       durationMin: sleepRes.data?.duration_min ?? null,
       targetHours: num(profile.sleep_target_hours) || 8,
       bedtime: sleepRes.data?.bedtime ?? null,
@@ -435,7 +443,11 @@ export async function getTodayData(): Promise<TodayData | null> {
       exercisesLogged,
     },
     finance: {
-      hasData: accounts.length > 0 || debts.length > 0 || (incomeRes.data ?? []).length > 0,
+      hasData:
+        accounts.length > 0 ||
+        debts.length > 0 ||
+        (incomeRes.data ?? []).length > 0 ||
+        (expensesRes.data ?? []).length > 0,
       assets: finance.assets,
       liabilities: finance.liabilities,
       netWorth: finance.netWorth,
@@ -479,14 +491,47 @@ export async function getTodayData(): Promise<TodayData | null> {
       })),
     },
     career: {
-      hasData: Boolean(employmentRes.data) || (applicationsRes.data ?? []).length > 0,
-      currentRole: employmentRes.data?.role ?? null,
-      employer: employmentRes.data?.employer ?? null,
+      hasData:
+        (employmentRes.data ?? []).length > 0 ||
+        (applicationsRes.data ?? []).length > 0 ||
+        (projectsRes.data ?? []).length > 0,
+      currentRole: employmentRes.data?.[0]?.role ?? null,
+      employer: employmentRes.data?.[0]?.employer ?? null,
       openApplications: (applicationsRes.data ?? []).length,
       activeProjects: (projectsRes.data ?? []).length,
     },
     briefing: [],
+    errors: [],
   };
+
+  // A query that failed must not render as an empty day: a missing column or a
+  // revoked grant would otherwise read as "you have no weight, no money, no
+  // family". Collect the failures and show them.
+  const failures: Array<[string, { message: string } | null]> = [
+    ["weight", weightsRes.error],
+    ["food diary", foodsRes.error],
+    ["steps", stepsRes.error],
+    ["water", waterRes.error],
+    ["sleep", sleepRes.error],
+    ["workouts", sessionsRes.error],
+    ["accounts", accountsRes.error],
+    ["income", incomeRes.error],
+    ["expenses", expensesRes.error],
+    ["debts", debtsRes.error],
+    ["bills", billsRes.error],
+    ["family events", eventsRes.error],
+    ["family members", membersRes.error],
+    ["goals", goalsRes.error],
+    ["tasks", tasksRes.error],
+    ["reminders", remindersRes.error],
+    ["module settings", modulesRes.error],
+    ["employment", employmentRes.error],
+    ["applications", applicationsRes.error],
+    ["projects", projectsRes.error],
+  ];
+  data.errors = failures
+    .filter(([, err]) => err)
+    .map(([label, err]) => `${label}: ${err?.message ?? "query failed"}`);
 
   data.briefing = buildBriefing(data);
   return data;
@@ -519,7 +564,7 @@ function buildBriefing(d: TodayData): string[] {
 
   if (d.nutrition.hasData) {
     lines.push(
-      `${d.nutrition.kcal} of ${d.nutrition.kcalTarget} kcal logged, ${d.nutrition.proteinG} of ${d.nutrition.proteinTargetG} g protein.`,
+      `${d.nutrition.kcal.toLocaleString("en-GB")} of ${d.nutrition.kcalTarget.toLocaleString("en-GB")} kcal logged, ${d.nutrition.proteinG} of ${d.nutrition.proteinTargetG} g protein.`,
     );
     if (d.nutrition.proteinRemainingG > 0) {
       lines.push(`You have ${d.nutrition.proteinRemainingG} g of protein left today.`);
@@ -536,6 +581,10 @@ function buildBriefing(d: TodayData): string[] {
     );
   }
 
+  if (d.sleep.hasData && !d.sleep.isLastNight) {
+    lines.push(`Your last sleep entry is from ${d.sleep.sleptOn}, not last night.`);
+  }
+
   if (d.workout.hasData) {
     lines.push(
       d.workout.completed
@@ -545,11 +594,11 @@ function buildBriefing(d: TodayData): string[] {
   }
 
   if (d.bills.dueSoon.length > 0) {
-    lines.push(`${d.bills.dueSoon.length} bill(s) due within seven days.`);
+    lines.push(`${plural(d.bills.dueSoon.length, "bill")} due within seven days.`);
   }
 
   if (d.family.upcoming.length > 0) {
-    lines.push(`${d.family.upcoming.length} family commitment(s) in the next week.`);
+    lines.push(`${plural(d.family.upcoming.length, "family commitment")} in the next week.`);
   }
 
   if (lines.length === 0) {

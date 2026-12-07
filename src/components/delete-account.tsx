@@ -24,6 +24,12 @@ export function DeleteAccount() {
       setError(body.error ?? "Could not delete the account.");
       return;
     }
+    if (Array.isArray(body.filesNotRemoved) && body.filesNotRemoved.length > 0) {
+      setError(
+        `The account is gone, but some uploaded files could not be removed: ${body.filesNotRemoved.join(", ")}.`,
+      );
+      return;
+    }
     router.push("/signup");
     router.refresh();
   }
@@ -33,7 +39,7 @@ export function DeleteAccount() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-lg border border-[var(--warn)]/40 px-4 py-2 text-sm font-medium text-[var(--warn)]"
+        className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--warn)]/40 px-4 py-2 text-sm font-medium text-[var(--warn)]"
       >
         Delete account and data
       </button>
@@ -43,14 +49,15 @@ export function DeleteAccount() {
   return (
     <div className="w-full space-y-3 rounded-lg border border-[var(--warn)]/40 p-4">
       <p className="text-sm">
-        This deletes your account and every row in every module. It cannot be undone.
+        This deletes your account, every row in every module and every file you have uploaded. It
+        cannot be undone.
       </p>
       <label className="block text-xs muted">
         Type DELETE to confirm
         <input
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
-          className="mt-1 w-full max-w-xs rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
+          className="mt-1 min-h-[44px] w-full max-w-xs rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
         />
       </label>
       {error ? <p className="text-sm text-[var(--warn)]">{error}</p> : null}
@@ -59,14 +66,14 @@ export function DeleteAccount() {
           type="button"
           disabled={pending || confirm !== "DELETE"}
           onClick={onDelete}
-          className="rounded-lg bg-[var(--warn)] px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+          className="min-h-[44px] rounded-lg bg-[var(--warn)] px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
         >
           {pending ? "Deleting" : "Delete everything"}
         </button>
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
+          className="min-h-[44px] rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
         >
           Cancel
         </button>

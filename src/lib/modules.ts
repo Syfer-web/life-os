@@ -27,7 +27,7 @@ export const MODULES: ModuleDef[] = [
   {
     key: "today",
     label: "Today",
-    href: "/",
+    href: "/today",
     icon: "LayoutDashboard",
     blurb: "Everything that matters today, from every module, in one place.",
     tables: ["daily_tasks", "reminders"],

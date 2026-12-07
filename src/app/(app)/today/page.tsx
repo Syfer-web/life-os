@@ -1,8 +1,19 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { StepsForm, TaskForm, TaskList, WaterButtons, WeightForm } from "@/components/forms";
+import {
+  FoodForm,
+  SleepForm,
+  StepsForm,
+  TaskForm,
+  TaskList,
+  WaterButtons,
+  WeightForm,
+  WorkoutForm,
+} from "@/components/forms";
 import { getTodayData } from "@/lib/dashboard";
 import { longDateIn, money } from "@/lib/date";
+import { plural, shortTime } from "@/lib/health";
+import type { ModuleKey } from "@/lib/modules";
 
 export const dynamic = "force-dynamic";
 
@@ -30,12 +41,33 @@ function Empty({ children }: { children: React.ReactNode }) {
   return <p className="text-sm muted">{children}</p>;
 }
 
-function Ring({ pct }: { pct: number }) {
+/**
+ * The one affordance for "there is more in the module". It used to be a faint
+ * grey "Open" that looked disabled and was too small to hit with a thumb.
+ */
+function OpenLink({ href }: { href: string }) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex min-h-[44px] items-center gap-1 px-1 text-xs font-medium text-[var(--ink)] underline underline-offset-4"
+    >
+      Open
+      <span aria-hidden>→</span>
+    </Link>
+  );
+}
+
+function Ring({ pct, label }: { pct: number; label: string }) {
   const clamped = Math.max(0, Math.min(100, pct));
   const r = 26;
   const c = 2 * Math.PI * r;
   return (
-    <svg viewBox="0 0 64 64" className="h-16 w-16 shrink-0" aria-hidden>
+    <svg
+      viewBox="0 0 64 64"
+      className="h-16 w-16 shrink-0"
+      role="img"
+      aria-label={`${label}: ${Math.round(clamped)} percent`}
+    >
       <circle cx="32" cy="32" r={r} fill="none" stroke="var(--border)" strokeWidth="6" />
       <circle
         cx="32"
@@ -79,7 +111,7 @@ export default async function TodayPage() {
     { label: "Workout completed or recovery planned", done: d.workout.completed },
     { label: "Step target reached", done: d.activity.steps >= d.activity.stepTarget },
     { label: "Water target reached", done: d.water.ml >= d.water.targetMl },
-    { label: "Last night's sleep logged", done: d.sleep.hasData },
+    { label: "Last night's sleep logged", done: d.sleep.isLastNight },
   ];
   const doneCount = habits.filter((h) => h.done).length;
   const score = Math.round((doneCount / habits.length) * 100);
@@ -91,8 +123,27 @@ export default async function TodayPage() {
     ? (d.nutrition.proteinG / d.nutrition.proteinTargetG) * 100
     : 0;
 
+  // Settings promises that switching a module off hides it from the dashboard.
+  const on = (key: ModuleKey) => d.enabledModules.includes(key);
+
   return (
     <div className="space-y-6">
+      {d.errors.length > 0 ? (
+        <section className="card border-[var(--warn)]/40 p-4" role="alert">
+          <h2 className="text-sm font-medium text-[var(--warn)]">
+            Some of your data could not be read
+          </h2>
+          <p className="mt-1 text-sm muted">
+            The figures below may be incomplete. This is a fault, not an empty day.
+          </p>
+          <ul className="mt-2 space-y-1 text-xs muted">
+            {d.errors.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {/* Welcome */}
       <header className="space-y-1">
         <p className="text-xs uppercase tracking-wide muted">{longDateIn(d.today, d.timezone)}</p>
@@ -132,7 +183,7 @@ export default async function TodayPage() {
         <Card title="Weight">
           {d.weight.hasData && d.weight.latestKg !== null ? (
             <div className="mb-3 flex items-center gap-4">
-              <Ring pct={d.weight.progressPct ?? 0} />
+              <Ring pct={d.weight.progressPct ?? 0} label="Progress to target weight" />
               <div className="text-sm">
                 <p className="text-xl font-semibold">{d.weight.latestKg.toFixed(1)} kg</p>
                 <p className="muted">
@@ -161,7 +212,7 @@ export default async function TodayPage() {
 
         <Card title="Calories">
           <div className="flex items-center gap-4">
-            <Ring pct={kcalPct} />
+            <Ring pct={kcalPct} label="Calories against target" />
             <div className="text-sm">
               <p className="text-xl font-semibold">
                 {d.nutrition.kcal.toLocaleString("en-GB")}{" "}
@@ -180,15 +231,14 @@ export default async function TodayPage() {
             </div>
           </div>
           {d.nutrition.hasData ? null : (
-            <p className="mt-3 text-sm muted">
-              Nothing logged today. The food diary lives in the Fitness module.
-            </p>
+            <p className="mt-3 text-sm muted">Nothing logged today.</p>
           )}
+          <FoodForm />
         </Card>
 
         <Card title="Protein">
           <div className="flex items-center gap-4">
-            <Ring pct={proteinPct} />
+            <Ring pct={proteinPct} label="Protein against target" />
             <div className="text-sm">
               <p className="text-xl font-semibold">
                 {d.nutrition.proteinG}g{" "}
@@ -240,10 +290,9 @@ export default async function TodayPage() {
               </p>
             </div>
           ) : (
-            <Empty>
-              No session logged for today. The workout planner is part of the Fitness module.
-            </Empty>
+            <Empty>No session logged for today.</Empty>
           )}
+          <WorkoutForm name={d.workout.name} durationMin={d.workout.durationMin} />
         </Card>
 
         <Card title="Sleep">
@@ -255,18 +304,24 @@ export default async function TodayPage() {
                   : "—"}
               </p>
               <p className="muted">
-                {d.sleep.bedtime ?? "—"} → {d.sleep.wakeTime ?? "—"} · target{" "}
+                {shortTime(d.sleep.bedtime) ?? "—"} → {shortTime(d.sleep.wakeTime) ?? "—"} · target{" "}
                 {d.sleep.targetHours}h
               </p>
+              {d.sleep.isLastNight ? null : (
+                <p className="mt-1 text-[var(--warn)]">
+                  This entry is from {d.sleep.sleptOn}, not last night.
+                </p>
+              )}
             </div>
           ) : (
-            <Empty>No sleep logged. Record bedtime and wake time in the Fitness module.</Empty>
+            <Empty>No sleep logged yet.</Empty>
           )}
+          <SleepForm bedtime={shortTime(d.sleep.bedtime)} wakeTime={shortTime(d.sleep.wakeTime)} />
         </Card>
 
         <Card title="Daily completion">
           <div className="flex items-center gap-4">
-            <Ring pct={score} />
+            <Ring pct={score} label="Daily completion" />
             <p className="text-sm muted">
               {doneCount} of {habits.length} habits done. Missing one does not reset anything.
             </p>
@@ -296,13 +351,10 @@ export default async function TodayPage() {
 
       {/* Cross-module */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {on("finance") ? (
         <Card
           title="Finance"
-          action={
-            <Link href="/finance" className="text-xs muted underline">
-              Open
-            </Link>
-          }
+          action={<OpenLink href="/finance" />}
         >
           {d.finance.hasData ? (
             <div className="space-y-1 text-sm">
@@ -322,14 +374,12 @@ export default async function TodayPage() {
             </Empty>
           )}
         </Card>
+        ) : null}
 
+        {on("family") ? (
         <Card
           title="Family"
-          action={
-            <Link href="/family" className="text-xs muted underline">
-              Open
-            </Link>
-          }
+          action={<OpenLink href="/family" />}
         >
           {d.family.upcoming.length > 0 ? (
             <ul className="space-y-1 text-sm">
@@ -348,14 +398,12 @@ export default async function TodayPage() {
             </Empty>
           )}
         </Card>
+        ) : null}
 
+        {on("home") ? (
         <Card
           title="Bills due"
-          action={
-            <Link href="/home" className="text-xs muted underline">
-              Open
-            </Link>
-          }
+          action={<OpenLink href="/home" />}
         >
           {d.bills.dueSoon.length > 0 ? (
             <ul className="space-y-1 text-sm">
@@ -376,14 +424,12 @@ export default async function TodayPage() {
             </Empty>
           )}
         </Card>
+        ) : null}
 
+        {on("goals") ? (
         <Card
           title="Goals"
-          action={
-            <Link href="/goals" className="text-xs muted underline">
-              Open
-            </Link>
-          }
+          action={<OpenLink href="/goals" />}
         >
           {d.goals.active.length > 0 ? (
             <ul className="space-y-2 text-sm">
@@ -394,14 +440,21 @@ export default async function TodayPage() {
                     {g.deadline ? <span className="shrink-0 muted">{g.deadline}</span> : null}
                   </div>
                   {g.target ? (
-                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--border)]">
-                      <div
-                        className="h-full bg-[var(--good)]"
-                        style={{
-                          width: `${Math.max(0, Math.min(100, ((g.current ?? 0) / g.target) * 100))}%`,
-                        }}
-                      />
-                    </div>
+                    <>
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--border)]">
+                        <div
+                          className="h-full bg-[var(--good)]"
+                          style={{
+                            width: `${Math.max(0, Math.min(100, ((g.current ?? 0) / g.target) * 100))}%`,
+                          }}
+                        />
+                      </div>
+                      <p className="mt-1 text-xs tabular-nums muted">
+                        {(g.current ?? 0).toLocaleString("en-GB")} of{" "}
+                        {g.target.toLocaleString("en-GB")}
+                        {g.unit ? ` ${g.unit}` : ""}
+                      </p>
+                    </>
                   ) : null}
                 </li>
               ))}
@@ -410,14 +463,12 @@ export default async function TodayPage() {
             <Empty>No active goals yet.</Empty>
           )}
         </Card>
+        ) : null}
 
+        {on("career") ? (
         <Card
           title="Career"
-          action={
-            <Link href="/career" className="text-xs muted underline">
-              Open
-            </Link>
-          }
+          action={<OpenLink href="/career" />}
         >
           {d.career.hasData ? (
             <div className="space-y-1 text-sm">
@@ -428,14 +479,15 @@ export default async function TodayPage() {
                 </p>
               ) : null}
               <p className="muted">
-                {d.career.openApplications} open application(s) · {d.career.activeProjects} active
-                project(s)
+                {plural(d.career.openApplications, "open application")} ·{" "}
+                {plural(d.career.activeProjects, "active project")}
               </p>
             </div>
           ) : (
             <Empty>No employment record, applications or projects yet.</Empty>
           )}
         </Card>
+        ) : null}
 
         <Card title="Reminders">
           {d.reminders.upcoming.length > 0 ? (

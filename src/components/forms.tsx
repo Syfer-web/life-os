@@ -5,8 +5,11 @@ import {
   addTask,
   addWater,
   deleteTask,
+  logFood,
+  logSleep,
   logSteps,
   logWeight,
+  logWorkout,
   saveProfile,
   toggleModule,
   toggleTask,
@@ -24,6 +27,32 @@ function useAction<T extends (fd: FormData) => Promise<{ ok: boolean; error?: st
   );
 }
 
+/**
+ * Every control on this page is used with a thumb, on a phone, in a hurry.
+ * 44px is the smallest target iOS will reliably accept, so nothing interactive
+ * is allowed to be smaller than that.
+ */
+const INPUT =
+  "mt-1 w-full min-h-[44px] rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm";
+const BUTTON =
+  "min-h-[44px] shrink-0 rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium transition hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5";
+const PRIMARY =
+  "min-h-[44px] shrink-0 rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-[var(--navy)]";
+const ERROR = "text-xs text-[var(--warn)]";
+const SAVED = "text-xs text-[var(--good)]";
+
+function Feedback({ state }: { state: ActionState }) {
+  if (state?.error) {
+    return (
+      <p role="alert" className={ERROR}>
+        {state.error}
+      </p>
+    );
+  }
+  if (state?.ok) return <p className={SAVED}>Saved.</p>;
+  return null;
+}
+
 /* ------------------------------------------------------------------ weight */
 
 export function WeightForm({ today, latestKg }: { today: string; latestKg: number | null }) {
@@ -31,7 +60,7 @@ export function WeightForm({ today, latestKg }: { today: string; latestKg: numbe
   return (
     <form action={formAction} className="space-y-2">
       <div className="flex items-end gap-2">
-        <label className="flex-1 text-xs muted" htmlFor="weight_kg">
+        <label className="min-w-0 flex-1 text-xs muted" htmlFor="weight_kg">
           Weight (kg)
           <input
             id="weight_kg"
@@ -43,20 +72,168 @@ export function WeightForm({ today, latestKg }: { today: string; latestKg: numbe
             required
             defaultValue={latestKg ?? undefined}
             placeholder="e.g. 95.4"
-            className="mt-1 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
+            className={INPUT}
           />
         </label>
         <input type="hidden" name="logged_on" value={today} />
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-white dark:text-[var(--navy)]"
-        >
+        <button type="submit" disabled={pending} className={PRIMARY}>
           {pending ? "Saving" : "Log"}
         </button>
       </div>
-      {state?.error ? <p className="text-xs text-[var(--warn)]">{state.error}</p> : null}
-      {state?.ok ? <p className="text-xs text-[var(--good)]">Saved.</p> : null}
+      <Feedback state={state} />
+    </form>
+  );
+}
+
+/* -------------------------------------------------------------------- food */
+
+export function FoodForm() {
+  const [state, formAction, pending] = useAction(logFood);
+  return (
+    <form action={formAction} className="mt-3 space-y-2">
+      <div className="flex flex-wrap gap-2">
+        <label className="min-w-0 flex-1 text-xs muted" htmlFor="food_name">
+          Food
+          <input
+            id="food_name"
+            name="name"
+            required
+            maxLength={120}
+            placeholder="e.g. Chicken biryani"
+            className={INPUT}
+          />
+        </label>
+        <label className="w-36 text-xs muted" htmlFor="meal_category">
+          Meal
+          <select id="meal_category" name="meal_category" defaultValue="lunch" className={INPUT}>
+            <option value="breakfast">Breakfast</option>
+            <option value="lunch">Lunch</option>
+            <option value="afternoon_snack">Afternoon snack</option>
+            <option value="dinner">Dinner</option>
+            <option value="snack">Snack</option>
+          </select>
+        </label>
+      </div>
+      <div className="flex items-end gap-2">
+        <label className="min-w-0 flex-1 text-xs muted" htmlFor="food_kcal">
+          Calories
+          <input
+            id="food_kcal"
+            name="kcal"
+            type="number"
+            min="0"
+            max="5000"
+            required
+            placeholder="e.g. 620"
+            className={INPUT}
+          />
+        </label>
+        <label className="min-w-0 flex-1 text-xs muted" htmlFor="food_protein">
+          Protein (g)
+          <input
+            id="food_protein"
+            name="protein_g"
+            type="number"
+            min="0"
+            max="400"
+            placeholder="e.g. 38"
+            className={INPUT}
+          />
+        </label>
+        <button type="submit" disabled={pending} className={BUTTON}>
+          {pending ? "Adding" : "Add"}
+        </button>
+      </div>
+      <Feedback state={state} />
+    </form>
+  );
+}
+
+/* ------------------------------------------------------------------- sleep */
+
+export function SleepForm({ bedtime, wakeTime }: { bedtime: string | null; wakeTime: string | null }) {
+  const [state, formAction, pending] = useAction(logSleep);
+  return (
+    <form action={formAction} className="mt-3 space-y-2">
+      <div className="flex items-end gap-2">
+        <label className="min-w-0 flex-1 text-xs muted" htmlFor="bedtime">
+          Bedtime
+          <input
+            id="bedtime"
+            name="bedtime"
+            type="time"
+            required
+            defaultValue={bedtime ?? "23:00"}
+            className={INPUT}
+          />
+        </label>
+        <label className="min-w-0 flex-1 text-xs muted" htmlFor="wake_time">
+          Wake time
+          <input
+            id="wake_time"
+            name="wake_time"
+            type="time"
+            required
+            defaultValue={wakeTime ?? "07:00"}
+            className={INPUT}
+          />
+        </label>
+      </div>
+      <button type="submit" disabled={pending} className={BUTTON}>
+        {pending ? "Saving" : "Save sleep"}
+      </button>
+      <Feedback state={state} />
+    </form>
+  );
+}
+
+/* ----------------------------------------------------------------- workout */
+
+export function WorkoutForm({ name, durationMin }: { name: string | null; durationMin: number | null }) {
+  const [state, formAction, pending] = useAction(logWorkout);
+  return (
+    <form action={formAction} className="mt-3 space-y-2">
+      <label className="block text-xs muted" htmlFor="workout_name">
+        Session
+        <input
+          id="workout_name"
+          name="name"
+          required
+          maxLength={120}
+          defaultValue={name ?? ""}
+          placeholder="e.g. Morning home training"
+          className={INPUT}
+        />
+      </label>
+      <div className="flex items-end gap-2">
+        <label className="min-w-0 flex-1 text-xs muted" htmlFor="workout_duration">
+          Minutes
+          <input
+            id="workout_duration"
+            name="duration_min"
+            type="number"
+            min="0"
+            max="600"
+            defaultValue={durationMin ?? undefined}
+            placeholder="e.g. 35"
+            className={INPUT}
+          />
+        </label>
+        <label className="flex min-h-[44px] items-center gap-2 px-1 text-xs muted" htmlFor="workout_done">
+          <input
+            id="workout_done"
+            name="completed"
+            type="checkbox"
+            defaultChecked
+            className="h-5 w-5 accent-[var(--good)]"
+          />
+          Completed
+        </label>
+      </div>
+      <button type="submit" disabled={pending} className={BUTTON}>
+        {pending ? "Saving" : "Save session"}
+      </button>
+      <Feedback state={state} />
     </form>
   );
 }
@@ -66,23 +243,22 @@ export function WeightForm({ today, latestKg }: { today: string; latestKg: numbe
 export function TaskForm() {
   const [state, formAction, pending] = useAction(addTask);
   return (
-    <form action={formAction} className="flex gap-2">
-      <input
-        name="title"
-        required
-        maxLength={200}
-        placeholder="Add a task for today"
-        className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
-      />
-      <input type="hidden" name="module_key" value="core" />
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium disabled:opacity-50"
-      >
-        Add
-      </button>
-      {state?.error ? <p className="text-xs text-[var(--warn)]">{state.error}</p> : null}
+    <form action={formAction} className="space-y-2">
+      <div className="flex gap-2">
+        <input
+          name="title"
+          required
+          maxLength={200}
+          aria-label="Add a task for today"
+          placeholder="Add a task for today"
+          className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
+        />
+        <input type="hidden" name="module_key" value="core" />
+        <button type="submit" disabled={pending} className={BUTTON}>
+          Add
+        </button>
+      </div>
+      <Feedback state={state} />
     </form>
   );
 }
@@ -102,28 +278,30 @@ export function TaskList({
     );
   }
   return (
-    <ul className="space-y-1.5">
+    <ul className="space-y-1">
       {tasks.map((t) => (
-        <li key={t.id} className="flex items-center gap-3 rounded-lg px-1 py-1">
-          <input
-            type="checkbox"
-            checked={t.done}
-            disabled={pending}
-            onChange={(e) => {
-              const next = e.target.checked;
-              start(() => {
-                void (async () => {
-                  const r = await toggleTask(t.id, next);
-                  setError(r.ok ? null : (r.error ?? "Could not update that task."));
-                })();
-              });
-            }}
-            className="h-4 w-4 accent-[var(--good)]"
-            aria-label={`Mark ${t.title} as done`}
-          />
-          <span className={`min-w-0 flex-1 truncate text-sm ${t.done ? "muted line-through" : ""}`}>
-            {t.title}
-          </span>
+        <li key={t.id} className="flex items-center gap-1">
+          <label className="flex min-h-[44px] min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-1">
+            <input
+              type="checkbox"
+              checked={t.done}
+              disabled={pending}
+              onChange={(e) => {
+                const next = e.target.checked;
+                start(() => {
+                  void (async () => {
+                    const r = await toggleTask(t.id, next);
+                    setError(r.ok ? null : (r.error ?? "Could not update that task."));
+                  })();
+                });
+              }}
+              className="h-6 w-6 shrink-0 accent-[var(--good)]"
+              aria-label={`Mark ${t.title} as done`}
+            />
+            <span className={`min-w-0 flex-1 truncate text-sm ${t.done ? "muted line-through" : ""}`}>
+              {t.title}
+            </span>
+          </label>
           {t.timeBlock ? <span className="text-xs muted">{t.timeBlock}</span> : null}
           <button
             type="button"
@@ -136,7 +314,7 @@ export function TaskList({
                 })();
               })
             }
-            className="text-xs muted hover:text-[var(--warn)]"
+            className="min-h-[44px] shrink-0 px-2 text-xs muted hover:text-[var(--warn)]"
           >
             Remove
           </button>
@@ -144,7 +322,7 @@ export function TaskList({
       ))}
       {error ? (
         <li>
-          <p role="alert" className="text-xs text-[var(--warn)]">
+          <p role="alert" className={ERROR}>
             {error}
           </p>
         </li>
@@ -175,13 +353,17 @@ export function WaterButtons() {
                 })();
               })
             }
-            className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5"
+            className={BUTTON}
           >
             +{ml} ml
           </button>
         ))}
       </div>
-      {error ? <p className="text-xs text-[var(--warn)]">{error}</p> : null}
+      {error ? (
+        <p role="alert" className={ERROR}>
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -191,41 +373,39 @@ export function WaterButtons() {
 export function StepsForm({ current }: { current: number }) {
   const [state, formAction, pending] = useAction(logSteps);
   return (
-    <form action={formAction} className="flex items-end gap-2">
-      <label className="flex-1 text-xs muted" htmlFor="steps">
-        Steps today
-        <input
-          id="steps"
-          name="steps"
-          type="number"
-          min="0"
-          max="200000"
-          required
-          defaultValue={current || undefined}
-          placeholder="e.g. 6200"
-          className="mt-1 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
-        />
-      </label>
-      <label className="w-28 text-xs muted" htmlFor="walk_minutes">
-        Walk (min)
-        <input
-          id="walk_minutes"
-          name="walk_minutes"
-          type="number"
-          min="0"
-          max="600"
-          placeholder="0"
-          className="mt-1 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
-        />
-      </label>
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium disabled:opacity-50"
-      >
-        Save
+    <form action={formAction} className="space-y-2">
+      <div className="flex items-end gap-2">
+        <label className="min-w-0 flex-1 text-xs muted" htmlFor="steps">
+          Steps today
+          <input
+            id="steps"
+            name="steps"
+            type="number"
+            min="0"
+            max="200000"
+            required
+            defaultValue={current || undefined}
+            placeholder="e.g. 6200"
+            className={INPUT}
+          />
+        </label>
+        <label className="w-28 text-xs muted" htmlFor="walk_minutes">
+          Walk (min)
+          <input
+            id="walk_minutes"
+            name="walk_minutes"
+            type="number"
+            min="0"
+            max="600"
+            placeholder="0"
+            className={INPUT}
+          />
+        </label>
+      </div>
+      <button type="submit" disabled={pending} className={BUTTON}>
+        {pending ? "Saving" : "Save steps"}
       </button>
-      {state?.error ? <p className="text-xs text-[var(--warn)]">{state.error}</p> : null}
+      <Feedback state={state} />
     </form>
   );
 }
@@ -253,23 +433,25 @@ export function ProfileForm({ profile }: { profile: Record<string, unknown> }) {
     <form action={formAction} className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
         {fields.map((f) => (
-          <label key={f.name} className="text-xs muted">
+          <label key={f.name} className="text-xs muted" htmlFor={`profile_${f.name}`}>
             {f.label}
             <input
+              id={`profile_${f.name}`}
               name={f.name}
               type={f.type ?? "text"}
               step={f.step}
               defaultValue={(profile[f.name] as string | number | null) ?? ""}
-              className="mt-1 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
+              className={INPUT}
             />
           </label>
         ))}
-        <label className="text-xs muted">
+        <label className="text-xs muted" htmlFor="profile_sex">
           Sex
           <select
+            id="profile_sex"
             name="sex"
             defaultValue={(profile.sex as string) ?? ""}
-            className="mt-1 w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
+            className={INPUT}
           >
             <option value="">Not set</option>
             <option value="male">Male</option>
@@ -278,15 +460,10 @@ export function ProfileForm({ profile }: { profile: Record<string, unknown> }) {
           </select>
         </label>
       </div>
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-white dark:text-[var(--navy)]"
-      >
+      <button type="submit" disabled={pending} className={PRIMARY}>
         {pending ? "Saving" : "Save profile"}
       </button>
-      {state?.error ? <p className="text-sm text-[var(--warn)]">{state.error}</p> : null}
-      {state?.ok ? <p className="text-sm text-[var(--good)]">Profile saved.</p> : null}
+      <Feedback state={state} />
     </form>
   );
 }
@@ -318,7 +495,8 @@ export function ModuleToggles({ enabled }: { enabled: ModuleKey[] }) {
                 })
               }
               aria-pressed={on}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+              aria-label={`${m.label} module`}
+              className={`min-h-[44px] min-w-[64px] shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
                 on
                   ? "bg-[var(--good)]/15 text-[var(--good)]"
                   : "border border-[var(--border)] text-[var(--muted)]"

@@ -60,7 +60,7 @@ export default async function SettingsPage() {
           <a
             href="/api/export"
             download
-            className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium"
+            className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium"
           >
             Export all data
           </a>

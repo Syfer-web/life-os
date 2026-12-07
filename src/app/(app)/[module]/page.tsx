@@ -2,17 +2,54 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { MODULE_BY_KEY, isModuleKey } from "@/lib/modules";
+import { MODULE_VIEWS, type RecordView, type ViewColumn } from "@/lib/module-views";
+import { money } from "@/lib/date";
+import { shortTime } from "@/lib/health";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Module shell.
+ * Module page.
  *
- * Every module route exists from day one and reads its own tables, so the
- * architecture is real rather than planned. A module that has no rows yet
- * says so and names the tables it will fill, instead of showing numbers
- * that were never entered.
+ * Every module route reads its own tables, so the architecture is real rather
+ * than planned. Where a module has a view defined the page lists the records
+ * themselves; where it does not, it says so instead of showing a number that
+ * was never entered.
  */
+
+function formatCell(value: unknown, format: ViewColumn["format"], currency: string): string {
+  if (value === null || value === undefined || value === "") return "—";
+  switch (format) {
+    case "money":
+      return money(Number(value), currency);
+    case "number":
+      return Number(value).toLocaleString("en-GB");
+    case "date":
+      return String(value).slice(0, 10);
+    case "time":
+      return shortTime(String(value)) ?? String(value);
+    case "bool":
+      return value ? "Yes" : "No";
+    default:
+      return String(value);
+  }
+}
+
+async function loadView(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  view: RecordView,
+) {
+  const select = view.columns.map((c) => c.key).join(",");
+  const { data, error } = await supabase
+    .from(view.table)
+    .select(select)
+    .eq("user_id", userId)
+    .order(view.orderBy, { ascending: view.ascending ?? false })
+    .limit(view.limit ?? 10);
+  return { view, rows: (data ?? []) as unknown as Array<Record<string, unknown>>, error };
+}
+
 export default async function ModulePage({
   params,
 }: {
@@ -28,12 +65,16 @@ export default async function ModulePage({
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: setting } = await supabase
-    .from("module_settings")
-    .select("enabled")
-    .eq("user_id", user.id)
-    .eq("module_key", module)
-    .maybeSingle();
+  const [{ data: setting }, { data: profile }] = await Promise.all([
+    supabase
+      .from("module_settings")
+      .select("enabled")
+      .eq("user_id", user.id)
+      .eq("module_key", module)
+      .maybeSingle(),
+    supabase.from("profiles").select("currency").eq("id", user.id).maybeSingle(),
+  ]);
+  const currency = (profile?.currency as string) || "GBP";
 
   if (setting && setting.enabled === false) {
     return (
@@ -52,17 +93,9 @@ export default async function ModulePage({
     );
   }
 
-  // Count what exists, per table, so the page reflects reality.
-  const counts = await Promise.all(
-    def.tables.map(async (table) => {
-      const { count } = await supabase
-        .from(table)
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user.id);
-      return { table, count: count ?? 0 };
-    }),
-  );
-  const totalRows = counts.reduce((s, c) => s + c.count, 0);
+  const views = MODULE_VIEWS[module] ?? [];
+  const loaded = await Promise.all(views.map((v) => loadView(supabase, user.id, v)));
+  const totalRows = loaded.reduce((s, l) => s + l.rows.length, 0);
 
   return (
     <div className="space-y-6">
@@ -71,33 +104,78 @@ export default async function ModulePage({
         <p className="text-sm muted">{def.blurb}</p>
       </header>
 
-      <section className="card p-6">
-        <h2 className="text-sm font-medium">
-          {totalRows === 0 ? "Nothing recorded yet" : `${totalRows} record(s) stored`}
-        </h2>
+      {loaded.map(({ view, rows, error }) => (
+        <section key={view.table} className="card p-4 sm:p-5">
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <h2 className="text-sm font-medium">{view.label}</h2>
+            <span className="text-xs muted">
+              {error
+                ? "could not load"
+                : rows.length === 0
+                  ? "nothing yet"
+                  : `${rows.length}${rows.length === (view.limit ?? 10) ? "+" : ""} shown`}
+            </span>
+          </div>
+
+          {error ? (
+            <p className="text-sm text-[var(--warn)]">
+              This table could not be read ({error.message}). Nothing is hidden - the query failed.
+            </p>
+          ) : rows.length === 0 ? (
+            <p className="text-sm muted">No records yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[32rem] border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--border)] text-left">
+                    {view.columns.map((c) => (
+                      <th key={c.key} scope="col" className="py-2 pr-4 text-xs font-medium muted">
+                        {c.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row, i) => (
+                    <tr key={String(row.id ?? i)} className="border-b border-[var(--border)]/60">
+                      {view.columns.map((c) => (
+                        <td key={c.key} className="py-2.5 pr-4 align-top tabular-nums">
+                          {formatCell(row[c.key], c.format, currency)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ))}
+
+      {views.length === 0 ? (
+        <section className="card p-5">
+          <h2 className="text-sm font-medium">Nothing to show yet</h2>
+          <p className="mt-1 text-sm muted">
+            This module has no screens yet. Its tables exist and are private to your account, and
+            nothing in it is ever filled with sample data.
+          </p>
+        </section>
+      ) : null}
+
+      <section className="card p-5">
+        <h2 className="text-sm font-medium">How this module is stored</h2>
         <p className="mt-1 text-sm muted">
           {totalRows === 0
-            ? "This module has no data. Its tables are live and private to your account, and the screens that fill them are the next build step."
-            : "These are the rows this module currently holds."}
+            ? "No rows yet. Every figure in LIFE OS is calculated from rows you enter, so an empty module shows nothing rather than a placeholder number."
+            : `${totalRows} row${totalRows === 1 ? "" : "s"} shown from ${views.length} table${views.length === 1 ? "" : "s"}. Every row is private to your account and enforced by the database.`}
         </p>
-
-        <ul className="mt-4 divide-y divide-[var(--border)] text-sm">
-          {counts.map((c) => (
-            <li key={c.table} className="flex items-center justify-between py-2">
-              <code className="text-xs muted">{c.table}</code>
-              <span className="tabular-nums">{c.count}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="card p-6">
-        <h2 className="text-sm font-medium">What this module will do</h2>
-        <p className="mt-1 text-sm muted">
-          Built on the same account, the same row-level security and the same dashboard. Every
-          figure it shows will be calculated from the rows you enter, never from sample data.
+        <p className="mt-2 text-xs muted">
+          Tables: <code className="text-xs">{def.tables.join(", ")}</code>
         </p>
-        <Link href="/" className="mt-3 inline-block text-sm underline">
+        <Link
+          href="/today"
+          className="mt-3 inline-flex min-h-[44px] items-center text-sm underline underline-offset-4"
+        >
           Back to Today
         </Link>
       </section>

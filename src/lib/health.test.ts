@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { isLastNight, plural, shortTime, sleepDurationMinutes } from "@/lib/health";
+
+describe("sleepDurationMinutes", () => {
+  it("measures a night that crosses midnight", () => {
+    expect(sleepDurationMinutes("23:10", "06:55")).toBe(465);
+  });
+
+  it("measures a night that does not cross midnight", () => {
+    expect(sleepDurationMinutes("01:00", "08:30")).toBe(450);
+  });
+
+  it("accepts the seconds Postgres returns", () => {
+    expect(sleepDurationMinutes("23:10:00", "06:55:00")).toBe(465);
+  });
+
+  it("is zero when the two times are the same", () => {
+    expect(sleepDurationMinutes("07:00", "07:00")).toBe(0);
+  });
+
+  it("returns null rather than a wrong number when a time is missing", () => {
+    expect(sleepDurationMinutes(null, "06:55")).toBeNull();
+    expect(sleepDurationMinutes("23:10", null)).toBeNull();
+    expect(sleepDurationMinutes("", "06:55")).toBeNull();
+  });
+
+  it("returns null for a value that is not a time", () => {
+    expect(sleepDurationMinutes("half ten", "06:55")).toBeNull();
+    expect(sleepDurationMinutes("25:00", "06:55")).toBeNull();
+    expect(sleepDurationMinutes("23:99", "06:55")).toBeNull();
+  });
+});
+
+describe("shortTime", () => {
+  it("drops the seconds", () => {
+    expect(shortTime("23:10:00")).toBe("23:10");
+    expect(shortTime("06:55")).toBe("06:55");
+  });
+
+  it("pads a single-digit hour", () => {
+    expect(shortTime("6:55")).toBe("06:55");
+  });
+
+  it("returns null when there is no time", () => {
+    expect(shortTime(null)).toBeNull();
+  });
+});
+
+describe("isLastNight", () => {
+  it("counts this morning", () => {
+    expect(isLastNight("2026-12-07", "2026-12-07")).toBe(true);
+  });
+
+  it("counts yesterday morning", () => {
+    expect(isLastNight("2026-12-06", "2026-12-07")).toBe(true);
+  });
+
+  it("crosses a month boundary", () => {
+    expect(isLastNight("2026-11-30", "2026-12-01")).toBe(true);
+  });
+
+  it("does not count an older night", () => {
+    expect(isLastNight("2026-12-01", "2026-12-07")).toBe(false);
+  });
+
+  it("does not count a missing night", () => {
+    expect(isLastNight(null, "2026-12-07")).toBe(false);
+  });
+});
+
+describe("plural", () => {
+  it("uses the singular for one", () => {
+    expect(plural(1, "bill")).toBe("1 bill");
+  });
+
+  it("uses the plural for none and for many", () => {
+    expect(plural(0, "bill")).toBe("0 bills");
+    expect(plural(3, "bill")).toBe("3 bills");
+  });
+
+  it("takes an irregular plural", () => {
+    expect(plural(2, "family commitment")).toBe("2 family commitments");
+    expect(plural(1, "application", "applications")).toBe("1 application");
+  });
+});

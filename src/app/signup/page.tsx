@@ -31,7 +31,7 @@ export default function SignupPage() {
       return;
     }
     if (data.session) {
-      router.push("/");
+      router.push("/today");
       router.refresh();
       return;
     }

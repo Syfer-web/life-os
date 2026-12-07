@@ -32,18 +32,21 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const path = request.nextUrl.pathname;
-  const isPublic = PUBLIC_PATHS.some((p) => path.startsWith(p));
+  // The landing page is the only public page besides sign-in and sign-up.
+  const isLanding = path === "/";
+  const isPublic = isLanding || PUBLIC_PATHS.some((p) => path.startsWith(p));
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    if (path !== "/") url.searchParams.set("next", path);
+    url.searchParams.set("next", path);
     return NextResponse.redirect(url);
   }
 
+  // Someone already signed in has no use for the landing page or the forms.
   if (user && isPublic) {
     const url = request.nextUrl.clone();
-    url.pathname = "/";
+    url.pathname = "/today";
     url.search = "";
     return NextResponse.redirect(url);
   }

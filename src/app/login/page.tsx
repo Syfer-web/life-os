@@ -5,6 +5,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
+/**
+ * Only ever return to a path inside this app. `next` comes from the query
+ * string, so without this check `?next=//evil.example` would send the person
+ * off-site straight after signing in.
+ */
+function safeNext(next: string | null): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//")) return "/today";
+  return next;
+}
+
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
@@ -24,7 +34,7 @@ function LoginForm() {
       setError(error.message);
       return;
     }
-    router.push(params.get("next") || "/");
+    router.push(safeNext(params.get("next")));
     router.refresh();
   }
 
@@ -64,6 +74,11 @@ function LoginForm() {
         No account yet?{" "}
         <Link href="/signup" className="underline">
           Create one
+        </Link>
+      </p>
+      <p className="text-center text-xs muted">
+        <Link href="/" className="underline">
+          What is LIFE OS?
         </Link>
       </p>
     </form>
