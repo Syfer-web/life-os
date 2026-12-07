@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import {
   Activity,
   Briefcase,
@@ -32,6 +32,21 @@ const ICONS: Record<string, LucideIcon> = {
   Sparkles,
 };
 
+/**
+ * The theme is decided before React loads (an inline script in the root
+ * layout), so the class on <html> is the source of truth. Reading it through
+ * useSyncExternalStore keeps the toggle label in step with the DOM without a
+ * setState-in-effect and without a hydration mismatch.
+ */
+function subscribeToTheme(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
+}
+
+const isDarkNow = () => document.documentElement.classList.contains("dark");
+const isDarkOnServer = () => false;
+
 export function AppShell({
   children,
   displayName,
@@ -44,15 +59,10 @@ export function AppShell({
   enabledModules: ModuleKey[];
 }) {
   const pathname = usePathname();
-  const [dark, setDark] = useState(false);
-
-  useEffect(() => {
-    setDark(document.documentElement.classList.contains("dark"));
-  }, []);
+  const dark = useSyncExternalStore(subscribeToTheme, isDarkNow, isDarkOnServer);
 
   function toggleTheme() {
     const next = !dark;
-    setDark(next);
     document.documentElement.classList.toggle("dark", next);
     try {
       localStorage.setItem("life-os-theme", next ? "dark" : "light");

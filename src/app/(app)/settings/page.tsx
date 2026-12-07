@@ -54,8 +54,12 @@ export default async function SettingsPage() {
           permanent and cannot be undone.
         </p>
         <div className="flex flex-wrap items-center gap-3">
+          {/* A download endpoint, not a page: next/link would prefetch it and
+              navigate instead of saving the file, so a plain anchor is right.
+              The download attribute is what tells the router to leave it be. */}
           <a
             href="/api/export"
+            download
             className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium"
           >
             Export all data

@@ -93,6 +93,7 @@ export function TaskList({
   tasks: Array<{ id: string; title: string; moduleKey: string; done: boolean; timeBlock: string | null }>;
 }) {
   const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   if (tasks.length === 0) {
     return (
       <p className="text-sm muted">
@@ -108,7 +109,15 @@ export function TaskList({
             type="checkbox"
             checked={t.done}
             disabled={pending}
-            onChange={(e) => start(() => { void toggleTask(t.id, e.target.checked); })}
+            onChange={(e) => {
+              const next = e.target.checked;
+              start(() => {
+                void (async () => {
+                  const r = await toggleTask(t.id, next);
+                  setError(r.ok ? null : (r.error ?? "Could not update that task."));
+                })();
+              });
+            }}
             className="h-4 w-4 accent-[var(--good)]"
             aria-label={`Mark ${t.title} as done`}
           />
@@ -119,13 +128,27 @@ export function TaskList({
           <button
             type="button"
             disabled={pending}
-            onClick={() => start(() => { void deleteTask(t.id); })}
+            onClick={() =>
+              start(() => {
+                void (async () => {
+                  const r = await deleteTask(t.id);
+                  setError(r.ok ? null : (r.error ?? "Could not remove that task."));
+                })();
+              })
+            }
             className="text-xs muted hover:text-[var(--warn)]"
           >
             Remove
           </button>
         </li>
       ))}
+      {error ? (
+        <li>
+          <p role="alert" className="text-xs text-[var(--warn)]">
+            {error}
+          </p>
+        </li>
+      ) : null}
     </ul>
   );
 }
@@ -272,6 +295,7 @@ export function ProfileForm({ profile }: { profile: Record<string, unknown> }) {
 
 export function ModuleToggles({ enabled }: { enabled: ModuleKey[] }) {
   const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   return (
     <ul className="divide-y divide-[var(--border)]">
       {MODULES.filter((m) => m.key !== "today").map((m) => {
@@ -285,7 +309,14 @@ export function ModuleToggles({ enabled }: { enabled: ModuleKey[] }) {
             <button
               type="button"
               disabled={pending}
-              onClick={() => start(() => { void toggleModule(m.key, !on); })}
+              onClick={() =>
+                start(() => {
+                  void (async () => {
+                    const r = await toggleModule(m.key, !on);
+                    setError(r.ok ? null : (r.error ?? "Could not change that module."));
+                  })();
+                })
+              }
               aria-pressed={on}
               className={`rounded-full px-3 py-1 text-xs font-medium transition ${
                 on
@@ -298,6 +329,13 @@ export function ModuleToggles({ enabled }: { enabled: ModuleKey[] }) {
           </li>
         );
       })}
+      {error ? (
+        <li>
+          <p role="alert" className="py-2 text-xs text-[var(--warn)]">
+            {error}
+          </p>
+        </li>
+      ) : null}
     </ul>
   );
 }

@@ -4,6 +4,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { todayIn } from "@/lib/date";
+import {
+  blankToUndefined,
+  moduleKeySchema,
+  profileInputFrom,
+  profileSchema,
+  stepsSchema,
+  taskModuleSchema,
+} from "@/lib/validation";
 
 async function requireUser() {
   const supabase = await createClient();
@@ -16,12 +24,8 @@ async function requireUser() {
     .select("timezone")
     .eq("id", user.id)
     .maybeSingle();
-  return {
-    supabase,
-    user,
-    timezone: (profile?.timezone as string) || "Europe/London",
-    today: todayIn((profile?.timezone as string) || "Europe/London"),
-  };
+  const timezone = (profile?.timezone as string) || "Europe/London";
+  return { supabase, user, timezone, today: todayIn(timezone) };
 }
 
 const weightSchema = z.object({
@@ -33,7 +37,7 @@ export async function logWeight(formData: FormData) {
   const { supabase, user, today } = await requireUser();
   const parsed = weightSchema.safeParse({
     weight_kg: formData.get("weight_kg"),
-    logged_on: formData.get("logged_on") || undefined,
+    logged_on: blankToUndefined(formData.get("logged_on")),
   });
   if (!parsed.success) {
     return { ok: false, error: "Enter a weight between 20 and 400 kg." };
@@ -55,7 +59,7 @@ export async function logWeight(formData: FormData) {
 
 const taskSchema = z.object({
   title: z.string().trim().min(1, "A task needs a title").max(200),
-  module_key: z.string().default("core"),
+  module_key: taskModuleSchema.default("core"),
   time_block: z.string().optional(),
 });
 
@@ -63,8 +67,8 @@ export async function addTask(formData: FormData) {
   const { supabase, user, today } = await requireUser();
   const parsed = taskSchema.safeParse({
     title: formData.get("title"),
-    module_key: formData.get("module_key") || "core",
-    time_block: formData.get("time_block") || undefined,
+    module_key: blankToUndefined(formData.get("module_key")) ?? "core",
+    time_block: blankToUndefined(formData.get("time_block")),
   });
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid task" };
@@ -120,14 +124,21 @@ export async function addWater(amountMl: number) {
 
 export async function logSteps(formData: FormData) {
   const { supabase, user, today } = await requireUser();
-  const steps = Number(formData.get("steps"));
-  if (!Number.isFinite(steps) || steps < 0 || steps > 200000) {
-    return { ok: false, error: "Enter a step count between 0 and 200,000." };
+  const parsed = stepsSchema.safeParse({
+    steps: formData.get("steps"),
+    walk_minutes: blankToUndefined(formData.get("walk_minutes")) ?? 0,
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the values and try again." };
   }
-  const walkMinutes = Number(formData.get("walk_minutes") ?? 0) || 0;
 
   const { error } = await supabase.from("step_entries").upsert(
-    { user_id: user.id, logged_on: today, steps: Math.round(steps), walk_minutes: walkMinutes },
+    {
+      user_id: user.id,
+      logged_on: today,
+      steps: parsed.data.steps,
+      walk_minutes: parsed.data.walk_minutes,
+    },
     { onConflict: "user_id,logged_on" },
   );
   if (error) return { ok: false, error: error.message };
@@ -135,27 +146,9 @@ export async function logSteps(formData: FormData) {
   return { ok: true };
 }
 
-const profileSchema = z.object({
-  display_name: z.string().trim().max(120).optional(),
-  age: z.coerce.number().int().min(1).max(129).optional(),
-  sex: z.enum(["male", "female", "other"]).optional(),
-  height_cm: z.coerce.number().min(50).max(260).optional(),
-  starting_weight_kg: z.coerce.number().min(20).max(400).optional(),
-  target_weight_kg: z.coerce.number().min(20).max(400).optional(),
-  calorie_target: z.coerce.number().int().min(800).max(6000).optional(),
-  protein_target_g: z.coerce.number().int().min(20).max(400).optional(),
-  water_target_ml: z.coerce.number().int().min(200).max(10000).optional(),
-  step_target: z.coerce.number().int().min(500).max(50000).optional(),
-  sleep_target_hours: z.coerce.number().min(4).max(14).optional(),
-  timezone: z.string().min(2).max(64).optional(),
-  currency: z.string().length(3).optional(),
-  theme: z.enum(["light", "dark", "system"]).optional(),
-});
-
 export async function saveProfile(formData: FormData) {
   const { supabase, user } = await requireUser();
-  const raw = Object.fromEntries(formData.entries());
-  const parsed = profileSchema.safeParse(raw);
+  const parsed = profileSchema.safeParse(profileInputFrom(formData));
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the values and try again." };
   }
@@ -172,10 +165,14 @@ export async function saveProfile(formData: FormData) {
 
 export async function toggleModule(moduleKey: string, enabled: boolean) {
   const { supabase, user } = await requireUser();
+  const key = moduleKeySchema.safeParse(moduleKey);
+  if (!key.success) {
+    return { ok: false, error: key.error.issues[0]?.message ?? "Unknown module" };
+  }
   const { error } = await supabase
     .from("module_settings")
     .upsert(
-      { user_id: user.id, module_key: moduleKey, enabled },
+      { user_id: user.id, module_key: key.data, enabled },
       { onConflict: "user_id,module_key" },
     );
   if (error) return { ok: false, error: error.message };

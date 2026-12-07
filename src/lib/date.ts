@@ -4,11 +4,27 @@
  * A weight logged at 23:30 in London is "today" in London even when the
  * server has already rolled over to tomorrow in UTC. Every daily log in the
  * database stores a `date`, and that date is produced here.
+ *
+ * Every helper takes an untrusted time zone and falls back rather than
+ * throwing: a bad value in the profile must not take the page down.
  */
+
+const FALLBACK_TIME_ZONE = "Europe/London";
+const CURRENCY_CODES = new Set<string>(Intl.supportedValuesOf("currency"));
+
+export function safeTimeZone(timeZone: string | null | undefined): string {
+  if (!timeZone) return FALLBACK_TIME_ZONE;
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone });
+    return timeZone;
+  } catch {
+    return FALLBACK_TIME_ZONE;
+  }
+}
 
 export function todayIn(timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
+    timeZone: safeTimeZone(timeZone),
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -29,7 +45,7 @@ export function startOfMonth(isoDate: string): string {
 export function greetingIn(timeZone: string): "Good morning" | "Good afternoon" | "Good evening" {
   const hour = Number(
     new Intl.DateTimeFormat("en-GB", {
-      timeZone,
+      timeZone: safeTimeZone(timeZone),
       hour: "numeric",
       hour12: false,
     }).format(new Date()),
@@ -42,7 +58,7 @@ export function greetingIn(timeZone: string): "Good morning" | "Good afternoon" 
 export function longDateIn(isoDate: string, timeZone: string): string {
   const [y, m, d] = isoDate.split("-").map(Number);
   return new Intl.DateTimeFormat("en-GB", {
-    timeZone,
+    timeZone: safeTimeZone(timeZone),
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -52,9 +68,11 @@ export function longDateIn(isoDate: string, timeZone: string): string {
 
 export function money(amount: number | null | undefined, currency = "GBP"): string {
   if (amount === null || amount === undefined) return "—";
-  return new Intl.NumberFormat("en-GB", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 0,
-  }).format(amount);
+  const code = CURRENCY_CODES.has(currency.toUpperCase()) ? currency.toUpperCase() : null;
+  // An unrecognised code must not put a made-up symbol on screen: show the
+  // number on its own rather than "ZZZ 1,240".
+  return new Intl.NumberFormat(
+    "en-GB",
+    code ? { style: "currency", currency: code, maximumFractionDigits: 0 } : { maximumFractionDigits: 0 },
+  ).format(amount);
 }
