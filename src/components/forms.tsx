@@ -495,6 +495,9 @@ export function ModuleToggles({ enabled }: { enabled: ModuleKey[] }) {
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={on}
+              aria-label={`${m.label} module`}
               disabled={pending}
               onClick={() =>
                 start(() => {
@@ -504,15 +507,20 @@ export function ModuleToggles({ enabled }: { enabled: ModuleKey[] }) {
                   })();
                 })
               }
-              aria-pressed={on}
-              aria-label={`${m.label} module`}
-              className={`min-h-[44px] min-w-[64px] shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
-                on
-                  ? "bg-[var(--good)]/15 text-[var(--ink)]"
-                  : "border border-[var(--border)] text-[var(--muted)]"
-              }`}
+              className="flex min-h-[44px] min-w-[64px] shrink-0 items-center justify-center"
             >
-              {on ? "On" : "Off"}
+              <span
+                className={`relative h-7 w-12 rounded-full transition ${
+                  on ? "bg-[var(--good)]" : "bg-[var(--track)]"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
+                    on ? "left-5" : "left-0.5"
+                  }`}
+                />
+              </span>
+              <span className="ml-2 w-7 text-left text-xs muted">{on ? "On" : "Off"}</span>
             </button>
           </li>
         );

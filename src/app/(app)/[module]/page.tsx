@@ -5,6 +5,7 @@ import { MODULE_BY_KEY, isModuleKey } from "@/lib/modules";
 import { MODULE_VIEWS, type RecordView, type ViewColumn } from "@/lib/module-views";
 import { money } from "@/lib/date";
 import { shortTime } from "@/lib/health";
+import { PageHero, SectionLabel } from "@/components/page-hero";
 
 export const dynamic = "force-dynamic";
 
@@ -78,8 +79,8 @@ export default async function ModulePage({
 
   if (setting && setting.enabled === false) {
     return (
-      <div className="space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">{def.label}</h1>
+      <div className="space-y-6">
+        <PageHero eyebrow="Module" title={def.label} subtitle={def.blurb} />
         <div className="card p-6">
           <p className="text-sm muted">
             This module is switched off. Turn it back on in{" "}
@@ -96,18 +97,31 @@ export default async function ModulePage({
   const views = MODULE_VIEWS[module] ?? [];
   const loaded = await Promise.all(views.map((v) => loadView(supabase, user.id, v)));
   const totalRows = loaded.reduce((s, l) => s + l.rows.length, 0);
+  const withData = loaded.filter((l) => l.rows.length > 0).length;
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{def.label}</h1>
-        <p className="text-sm muted">{def.blurb}</p>
-      </header>
+      <PageHero
+        eyebrow="Module"
+        title={def.label}
+        subtitle={def.blurb}
+        stats={
+          views.length > 0
+            ? [
+                { label: "Records", value: String(totalRows), sub: "shown below" },
+                { label: "Tables", value: `${withData} of ${views.length}`, sub: "with data" },
+                { label: "Currency", value: currency, sub: "used for amounts" },
+              ]
+            : undefined
+        }
+      />
+
+      {views.length > 0 ? <SectionLabel>Records</SectionLabel> : null}
 
       {loaded.map(({ view, rows, error }) => (
-        <section key={view.table} className="card p-4 sm:p-5">
+        <section key={view.table} className="card-metric p-4 sm:p-5">
           <div className="mb-3 flex items-baseline justify-between gap-2">
-            <h2 className="text-sm font-medium">{view.label}</h2>
+            <h2 className="text-sm font-semibold">{view.label}</h2>
             <span className="text-xs muted">
               {error
                 ? "could not load"
@@ -129,7 +143,11 @@ export default async function ModulePage({
                 <thead>
                   <tr className="border-b border-[var(--border)] text-left">
                     {view.columns.map((c) => (
-                      <th key={c.key} scope="col" className="py-2 pr-4 text-xs font-medium muted">
+                      <th
+                        key={c.key}
+                        scope="col"
+                        className="py-2 pr-4 text-xs font-medium uppercase tracking-wide muted"
+                      >
                         {c.label}
                       </th>
                     ))}
@@ -137,7 +155,10 @@ export default async function ModulePage({
                 </thead>
                 <tbody>
                   {rows.map((row, i) => (
-                    <tr key={String(row.id ?? i)} className="border-b border-[var(--border)]/60">
+                    <tr
+                      key={String(row.id ?? i)}
+                      className="border-b border-[var(--border)]/60 last:border-b-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
+                    >
                       {view.columns.map((c) => (
                         <td key={c.key} className="py-2.5 pr-4 align-top tabular-nums">
                           {formatCell(row[c.key], c.format, currency)}
@@ -154,7 +175,7 @@ export default async function ModulePage({
 
       {views.length === 0 ? (
         <section className="card p-5">
-          <h2 className="text-sm font-medium">Nothing to show yet</h2>
+          <h2 className="text-sm font-semibold">Nothing to show yet</h2>
           <p className="mt-1 text-sm muted">
             This module has no screens yet. Its tables exist and are private to your account, and
             nothing in it is ever filled with sample data.
@@ -162,8 +183,8 @@ export default async function ModulePage({
         </section>
       ) : null}
 
-      <section className="card p-5">
-        <h2 className="text-sm font-medium">How this module is stored</h2>
+      <section className="card-insight p-5">
+        <h2 className="text-sm font-semibold">How this module is stored</h2>
         <p className="mt-1 text-sm muted">
           {totalRows === 0
             ? "No rows yet. Every figure in LIFE OS is calculated from rows you enter, so an empty module shows nothing rather than a placeholder number."

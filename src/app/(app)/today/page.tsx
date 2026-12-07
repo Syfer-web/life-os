@@ -14,6 +14,7 @@ import { getTodayData } from "@/lib/dashboard";
 import { dateTimeIn, longDateIn, money } from "@/lib/date";
 import { plural, shortTime } from "@/lib/health";
 import { InstallHint } from "@/components/install-hint";
+import { PageHero, SectionLabel } from "@/components/page-hero";
 import type { ModuleKey } from "@/lib/modules";
 
 export const dynamic = "force-dynamic";
@@ -47,21 +48,7 @@ function Card({
   );
 }
 
-function HeroTile({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return (
-    <div className="rounded-xl border border-white/10 bg-white/[0.08] p-3">
-      <p className="text-xs uppercase tracking-wide text-slate-400">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums text-white sm:text-3xl">{value}</p>
-      <p className="mt-0.5 text-xs text-slate-300">{sub}</p>
-    </div>
-  );
-}
 
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <h2 className="text-xs font-semibold uppercase tracking-[0.18em] muted">{children}</h2>
-  );
-}
 
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="text-sm muted">{children}</p>;
@@ -225,51 +212,42 @@ export default async function TodayPage() {
       <InstallHint />
 
       {/* Hero: the day at a glance, before any detail */}
-      <header className="rounded-2xl bg-[var(--navy)] p-5 text-[var(--navy-ink)] sm:p-7">
-        <p className="text-xs uppercase tracking-[0.18em] text-slate-400">
-          {longDateIn(d.today, d.timezone)}
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
-          {d.greeting}
-          {d.displayName ? `, ${d.displayName.split(" ")[0]}` : ""}
-        </h1>
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <HeroTile
-            label="Weight"
-            value={d.weight.latestKg !== null ? `${d.weight.latestKg.toFixed(1)} kg` : "—"}
-            sub={
+      <PageHero
+        eyebrow={longDateIn(d.today, d.timezone)}
+        title={`${d.greeting}${d.displayName ? `, ${d.displayName.split(" ")[0]}` : ""}`}
+        stats={[
+          {
+            label: "Weight",
+            value: d.weight.latestKg !== null ? `${d.weight.latestKg.toFixed(1)} kg` : "—",
+            sub:
               d.weight.remainingKg !== null && d.weight.remainingKg > 0
                 ? `${d.weight.remainingKg.toFixed(1)} kg to go`
                 : d.weight.targetKg
                   ? "at or below target"
-                  : "no target set"
-            }
-          />
-          <HeroTile
-            label="Calories"
-            value={d.nutrition.kcal.toLocaleString("en-GB")}
-            sub={
-              d.nutrition.targetsSet
-                ? `of ${d.nutrition.kcalTarget.toLocaleString("en-GB")} kcal`
-                : "no target set"
-            }
-          />
-          <HeroTile
-            label="Steps"
-            value={d.activity.steps.toLocaleString("en-GB")}
-            sub={
+                  : "no target set",
+          },
+          {
+            label: "Calories",
+            value: d.nutrition.kcal.toLocaleString("en-GB"),
+            sub: d.nutrition.targetsSet
+              ? `of ${d.nutrition.kcalTarget.toLocaleString("en-GB")} kcal`
+              : "no target set",
+          },
+          {
+            label: "Steps",
+            value: d.activity.steps.toLocaleString("en-GB"),
+            sub:
               d.activity.stepsRemaining > 0
                 ? `${d.activity.stepsRemaining.toLocaleString("en-GB")} to go`
-                : "target reached"
-            }
-          />
-          <HeroTile
-            label="Habits"
-            value={`${doneCount} of ${habits.length}`}
-            sub="done today"
-          />
-        </div>
-      </header>
+                : "target reached",
+          },
+          {
+            label: "Habits",
+            value: `${doneCount} of ${habits.length}`,
+            sub: "done today",
+          },
+        ]}
+      />
 
       {/* Briefing, grouped so the eye finds what needs doing first */}
       <section className="card-insight p-4 sm:p-5">
