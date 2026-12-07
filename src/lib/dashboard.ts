@@ -22,6 +22,8 @@ export type WeightSummary = {
   lostKg: number | null;
   remainingKg: number | null;
   progressPct: number | null;
+  /** Oldest to newest, for the trend line. */
+  trend: Array<{ on: string; kg: number }>;
 };
 
 export type NutritionSummary = {
@@ -217,7 +219,7 @@ export async function getTodayData(): Promise<TodayData | null> {
       .select("logged_on, weight_kg")
       .eq("user_id", user.id)
       .order("logged_on", { ascending: false })
-      .limit(2),
+      .limit(30),
     supabase
       .from("food_diary_entries")
       .select("kcal, protein_g, carbs_g, fat_g, fibre_g")
@@ -410,6 +412,10 @@ export async function getTodayData(): Promise<TodayData | null> {
       lostKg,
       remainingKg,
       progressPct,
+      trend: weights
+        .slice()
+        .reverse()
+        .map((w) => ({ on: w.logged_on as string, kg: Number(w.weight_kg) })),
     },
     nutrition: {
       hasData: foods.length > 0,

@@ -13,6 +13,7 @@ import {
 import { getTodayData } from "@/lib/dashboard";
 import { dateTimeIn, longDateIn, money } from "@/lib/date";
 import { plural, shortTime } from "@/lib/health";
+import { InstallHint } from "@/components/install-hint";
 import type { ModuleKey } from "@/lib/modules";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +46,54 @@ function Empty({ children }: { children: React.ReactNode }) {
  * The one affordance for "there is more in the module". It used to be a faint
  * grey "Open" that looked disabled and was too small to hit with a thumb.
  */
+/**
+ * Weight trend, drawn as plain SVG.
+ *
+ * A charting library would add a few hundred kilobytes to every phone that
+ * opens the dashboard for one line, so this is a polyline and two labels.
+ */
+function WeightTrend({ points }: { points: Array<{ on: string; kg: number }> }) {
+  if (points.length < 2) return null;
+  const width = 240;
+  const height = 44;
+  const kg = points.map((p) => p.kg);
+  const min = Math.min(...kg);
+  const max = Math.max(...kg);
+  const span = max - min || 1;
+  const x = (i: number) => (i / (points.length - 1)) * width;
+  const y = (v: number) => height - ((v - min) / span) * (height - 8) - 4;
+  const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p.kg).toFixed(1)}`).join(" ");
+  const last = points[points.length - 1];
+
+  return (
+    <div className="mt-3">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="h-11 w-full overflow-visible"
+        role="img"
+        aria-label={`Weight over the last ${points.length} entries, from ${points[0].kg} kg to ${last.kg} kg`}
+      >
+        <polyline
+          points={line}
+          fill="none"
+          stroke="var(--good)"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx={x(points.length - 1)} cy={y(last.kg)} r="3" fill="var(--good)" />
+      </svg>
+      <p className="mt-1 flex justify-between text-xs muted">
+        <span>{points[0].on}</span>
+        <span>
+          {min.toFixed(1)} to {max.toFixed(1)} kg
+        </span>
+        <span>{last.on}</span>
+      </p>
+    </div>
+  );
+}
+
 function OpenLink({ href }: { href: string }) {
   return (
     <Link
@@ -144,6 +193,8 @@ export default async function TodayPage() {
         </section>
       ) : null}
 
+      <InstallHint />
+
       {/* Welcome */}
       <header className="space-y-1">
         <p className="text-xs uppercase tracking-wide muted">{longDateIn(d.today, d.timezone)}</p>
@@ -209,6 +260,7 @@ export default async function TodayPage() {
               </Empty>
             </div>
           )}
+          <WeightTrend points={d.weight.trend} />
           <WeightForm today={d.today} latestKg={d.weight.latestKg} />
         </Card>
 

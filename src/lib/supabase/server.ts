@@ -24,7 +24,14 @@ export async function createClient() {
         setAll(items) {
           try {
             for (const { name, value, options } of items) {
-              cookieStore.set(name, value, options);
+              // Same reason as the browser client: without Secure, iPhone
+              // Safari drops the session cookie and the person is signed out.
+              cookieStore.set(name, value, {
+                ...options,
+                secure: process.env.NODE_ENV === "production",
+                sameSite: "lax",
+                path: "/",
+              });
             }
           } catch {
             // Called from a Server Component, where cookies are read-only.
