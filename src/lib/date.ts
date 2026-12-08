@@ -133,6 +133,27 @@ function zoneOffsetMs(date: Date, timeZone: string): number {
   return asUtc - date.getTime();
 }
 
+/**
+ * The wall-clock date and time in the user's zone, as a `datetime-local`
+ * value. The inverse of `zonedToUtc`, so an edited event keeps its instant.
+ */
+export function localDateTimeIn(iso: string, timeZone: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: safeTimeZone(timeZone),
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  const hour = get("hour") === "24" ? "00" : get("hour");
+  return `${get("year")}-${get("month")}-${get("day")}T${hour}:${get("minute")}`;
+}
+
 export function money(amount: number | null | undefined, currency = "GBP"): string {
   if (amount === null || amount === undefined) return "—";
   const code = CURRENCY_CODES.has(currency.toUpperCase()) ? currency.toUpperCase() : null;

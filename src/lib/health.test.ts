@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isLastNight, plural, shortTime, sleepDurationMinutes } from "@/lib/health";
-import { dateTimeIn, localDateOf, zonedToUtc } from "@/lib/date";
+import { dateTimeIn, localDateOf, localDateTimeIn, zonedToUtc } from "@/lib/date";
 
 describe("sleepDurationMinutes", () => {
   it("measures a night that crosses midnight", () => {
@@ -107,6 +107,19 @@ describe("zonedToUtc", () => {
   it("handles a zone behind UTC, crossing to the previous day", () => {
     // 21:00 in New York in December is 02:00 UTC the next day.
     expect(zonedToUtc("2026-12-10T21:00", "America/New_York")).toBe("2026-12-11T02:00:00.000Z");
+  });
+
+  it("round-trips a local time back to the same wall clock", () => {
+    // An edit pre-fills from the stored instant and must not shift the time.
+    for (const zone of ["Europe/London", "Asia/Tokyo", "America/New_York"]) {
+      const local = "2026-07-10T18:30";
+      const instant = zonedToUtc(local, zone)!;
+      expect(localDateTimeIn(instant, zone)).toBe(local);
+    }
+  });
+
+  it("returns an empty value for something that is not a date", () => {
+    expect(localDateTimeIn("not a date", "Europe/London")).toBe("");
   });
 
   it("returns null for anything that is not a local date and time", () => {

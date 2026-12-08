@@ -2,12 +2,10 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { MODULE_BY_KEY, isModuleKey } from "@/lib/modules";
-import { MODULE_VIEWS, type RecordView, type ViewColumn } from "@/lib/module-views";
-import { money } from "@/lib/date";
-import { shortTime } from "@/lib/health";
+import { MODULE_VIEWS, type RecordView } from "@/lib/module-views";
 import { PageHero, SectionLabel } from "@/components/page-hero";
 import { RecordForm } from "@/components/record-form";
-import { DeleteRecordButton } from "@/components/delete-record";
+import { RecordRow } from "@/components/record-row";
 
 export const dynamic = "force-dynamic";
 
@@ -20,31 +18,16 @@ export const dynamic = "force-dynamic";
  * was never entered.
  */
 
-function formatCell(value: unknown, format: ViewColumn["format"], currency: string): string {
-  if (value === null || value === undefined || value === "") return "—";
-  switch (format) {
-    case "money":
-      return money(Number(value), currency);
-    case "number":
-      return Number(value).toLocaleString("en-GB");
-    case "date":
-      return String(value).slice(0, 10);
-    case "time":
-      return shortTime(String(value)) ?? String(value);
-    case "bool":
-      return value ? "Yes" : "No";
-    default:
-      return String(value);
-  }
-}
-
 async function loadView(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
   view: RecordView,
 ) {
-  // `id` is always fetched so a row can be removed, even though it is not shown.
-  const select = ["id", ...view.columns.map((c) => c.key)].join(",");
+  // `id` is always fetched so a row can be removed, and every editable field is
+  // fetched too so an edit can be pre-filled with what is stored.
+  const select = Array.from(
+    new Set(["id", ...view.columns.map((c) => c.key), ...(view.fields ?? []).map((f) => f.key)]),
+  ).join(",");
   const { data, error } = await supabase
     .from(view.table)
     .select(select)
@@ -76,9 +59,10 @@ export default async function ModulePage({
       .eq("user_id", user.id)
       .eq("module_key", module)
       .maybeSingle(),
-    supabase.from("profiles").select("currency").eq("id", user.id).maybeSingle(),
+    supabase.from("profiles").select("currency, timezone").eq("id", user.id).maybeSingle(),
   ]);
   const currency = (profile?.currency as string) || "GBP";
+  const timezone = (profile?.timezone as string) || "Europe/London";
 
   if (setting && setting.enabled === false) {
     return (
@@ -154,30 +138,26 @@ export default async function ModulePage({
                         {c.label}
                       </th>
                     ))}
-                    <th scope="col" className="py-2 text-right text-xs font-medium uppercase tracking-wide muted">
+                    <th
+                      scope="col"
+                      className="sticky right-0 bg-[var(--surface)] py-2 pl-3 text-right text-xs font-medium uppercase tracking-wide muted"
+                    >
                       <span className="sr-only">Remove</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((row, i) => (
-                    <tr
+                    <RecordRow
                       key={String(row.id ?? i)}
-                      className="border-b border-[var(--border)]/60 last:border-b-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
-                    >
-                      {view.columns.map((c) => (
-                        <td key={c.key} className="py-2.5 pr-4 align-top tabular-nums">
-                          {formatCell(row[c.key], c.format, currency)}
-                        </td>
-                      ))}
-                      <td className="py-2.5 text-right align-top">
-                        <DeleteRecordButton
-                          table={view.table}
-                          id={String(row.id ?? "")}
-                          name={String(row[view.columns[0]?.key] ?? view.label)}
-                        />
-                      </td>
-                    </tr>
+                      table={view.table}
+                      columns={view.columns}
+                      fields={view.fields}
+                      row={row}
+                      currency={currency}
+                      timezone={timezone}
+                      label={view.label}
+                    />
                   ))}
                 </tbody>
               </table>

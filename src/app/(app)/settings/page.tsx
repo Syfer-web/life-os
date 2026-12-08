@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ModuleToggles, ProfileForm } from "@/components/forms";
 import { DeleteAccount } from "@/components/delete-account";
+import { RestoreBackup } from "@/components/restore-backup";
 import { PageHero, SectionLabel } from "@/components/page-hero";
 import { createClient } from "@/lib/supabase/server";
 import { MODULES, type ModuleKey } from "@/lib/modules";
@@ -119,6 +120,13 @@ export default async function SettingsPage() {
             No backup has been taken yet. The first one runs tonight at 03:00.
           </p>
         )}
+        <div className="mt-4 border-t border-[var(--border)] pt-4">
+          <RestoreBackup />
+          <p className="mt-2 text-xs muted">
+            Restoring merges the file into your account by record id. Nothing is deleted, and rows
+            that are already there are overwritten with the copy from the backup.
+          </p>
+        </div>
       </section>
 
       <SectionLabel>Your data</SectionLabel>

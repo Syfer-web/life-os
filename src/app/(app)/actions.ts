@@ -337,6 +337,82 @@ export async function addRecord(formData: FormData) {
   return { ok: true };
 }
 
+/**
+ * Change a row the signed-in person owns.
+ *
+ * The same field rules as adding, and the same ownership filter on the
+ * update, so an id belonging to someone else cannot be written to.
+ */
+export async function updateRecord(formData: FormData) {
+  const { supabase, user } = await requireUser();
+  const table = String(formData.get("table") ?? "");
+  const id = String(formData.get("id") ?? "");
+  const view = viewForTable(table);
+  const moduleKey = moduleOfTable(table);
+
+  if (!view || !moduleKey || !view.fields || !id) {
+    return { ok: false, error: "That record cannot be edited from here." };
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("timezone")
+    .eq("id", user.id)
+    .maybeSingle();
+  const timezone = (profile?.timezone as string) || "Europe/London";
+
+  const row: Record<string, unknown> = {};
+  for (const field of view.fields) {
+    const raw = formData.get(field.key);
+    const text = typeof raw === "string" ? raw.trim() : "";
+
+    if (field.type === "checkbox") {
+      row[field.key] = raw === "on" || raw === "true";
+      continue;
+    }
+    if (text === "") {
+      if (field.required) return { ok: false, error: `${field.label} is required.` };
+      row[field.key] = null;
+      continue;
+    }
+
+    switch (field.type) {
+      case "number":
+      case "money": {
+        const value = Number(text);
+        if (!Number.isFinite(value)) return { ok: false, error: `${field.label} must be a number.` };
+        row[field.key] = value;
+        break;
+      }
+      case "select": {
+        if (field.options && !field.options.includes(text)) {
+          return { ok: false, error: `${field.label} is not one of the allowed values.` };
+        }
+        row[field.key] = text;
+        break;
+      }
+      case "datetime": {
+        const instant = zonedToUtc(text, timezone);
+        if (!instant) return { ok: false, error: `${field.label} must be a date and time.` };
+        row[field.key] = instant;
+        break;
+      }
+      default:
+        row[field.key] = text;
+    }
+  }
+
+  const { error } = await supabase
+    .from(table)
+    .update(row)
+    .eq("id", id)
+    .eq("user_id", user.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(`/${moduleKey}`);
+  revalidatePath("/today");
+  return { ok: true };
+}
+
 /** Remove a row the signed-in person owns. */
 export async function deleteRecord(formData: FormData) {
   const { supabase, user } = await requireUser();
