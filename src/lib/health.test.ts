@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isLastNight, plural, shortTime, sleepDurationMinutes } from "@/lib/health";
-import { dateTimeIn, localDateOf } from "@/lib/date";
+import { dateTimeIn, localDateOf, zonedToUtc } from "@/lib/date";
 
 describe("sleepDurationMinutes", () => {
   it("measures a night that crosses midnight", () => {
@@ -85,6 +85,33 @@ describe("time zone aware rendering", () => {
   it("does not throw on a bad value", () => {
     expect(localDateOf("not a date", "Europe/London")).toBe("not a date");
     expect(dateTimeIn("not a date", "Mars/Olympus")).toBe("not a date");
+  });
+});
+
+describe("zonedToUtc", () => {
+  it("keeps a London winter time as the same wall clock", () => {
+    // 18:30 in London in December is 18:30 UTC.
+    expect(zonedToUtc("2026-12-10T18:30", "Europe/London")).toBe("2026-12-10T18:30:00.000Z");
+  });
+
+  it("shifts a London summer time by one hour", () => {
+    // 18:30 in London in July is 17:30 UTC.
+    expect(zonedToUtc("2026-07-10T18:30", "Europe/London")).toBe("2026-07-10T17:30:00.000Z");
+  });
+
+  it("handles a zone ahead of UTC", () => {
+    // 09:00 in Tokyo is 00:00 UTC the same day.
+    expect(zonedToUtc("2026-12-10T09:00", "Asia/Tokyo")).toBe("2026-12-10T00:00:00.000Z");
+  });
+
+  it("handles a zone behind UTC, crossing to the previous day", () => {
+    // 21:00 in New York in December is 02:00 UTC the next day.
+    expect(zonedToUtc("2026-12-10T21:00", "America/New_York")).toBe("2026-12-11T02:00:00.000Z");
+  });
+
+  it("returns null for anything that is not a local date and time", () => {
+    expect(zonedToUtc("tomorrow", "Europe/London")).toBeNull();
+    expect(zonedToUtc("", "Europe/London")).toBeNull();
   });
 });
 

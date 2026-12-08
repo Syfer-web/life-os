@@ -1,13 +1,13 @@
 /**
- * What each module page actually shows.
+ * What each module page shows, and what it lets you add.
  *
  * A module page used to report only how many rows each table held, which told
  * the owner nothing they could act on. These views name the tables worth
- * showing and the columns worth reading, so the page lists the records
- * themselves.
+ * showing, the columns worth reading, and the fields worth filling in.
  *
- * Column names are checked against the live schema - if a column here does not
- * exist the query fails loudly rather than silently returning nothing.
+ * Column and field names are checked against the live schema - if one here
+ * does not exist the query fails loudly rather than silently returning
+ * nothing. `options` mirror the table's CHECK constraint.
  */
 
 export type ColumnFormat = "text" | "number" | "money" | "date" | "time" | "bool";
@@ -18,6 +18,28 @@ export type ViewColumn = {
   format?: ColumnFormat;
 };
 
+export type FieldType =
+  | "text"
+  | "textarea"
+  | "number"
+  | "money"
+  | "date"
+  | "datetime"
+  | "time"
+  | "select"
+  | "checkbox";
+
+export type ViewField = {
+  key: string;
+  label: string;
+  type: FieldType;
+  required?: boolean;
+  /** Allowed values, mirrored from the table's CHECK constraint. */
+  options?: string[];
+  placeholder?: string;
+  step?: string;
+};
+
 export type RecordView = {
   table: string;
   label: string;
@@ -25,6 +47,8 @@ export type RecordView = {
   orderBy: string;
   ascending?: boolean;
   limit?: number;
+  /** Fields for adding a row. Omit to make the table read-only here. */
+  fields?: ViewField[];
 };
 
 export const MODULE_VIEWS: Record<string, RecordView[]> = {
@@ -38,6 +62,19 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "balance", label: "Balance", format: "money" },
       ],
       orderBy: "created_at",
+      fields: [
+        { key: "name", label: "Account name", type: "text", required: true, placeholder: "e.g. Current account" },
+        {
+          key: "account_type",
+          label: "Type",
+          type: "select",
+          required: true,
+          options: ["current", "savings", "credit_card", "loan", "cash", "investment", "pension"],
+        },
+        { key: "institution", label: "Institution", type: "text", placeholder: "e.g. Barclays" },
+        { key: "balance", label: "Balance", type: "money", required: true, placeholder: "e.g. 2450.00" },
+        { key: "is_asset", label: "This is an asset (money you have)", type: "checkbox" },
+      ],
     },
     {
       table: "income_entries",
@@ -49,6 +86,18 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "amount", label: "Amount", format: "money" },
       ],
       orderBy: "received_on",
+      fields: [
+        { key: "received_on", label: "Received on", type: "date", required: true },
+        { key: "amount", label: "Amount", type: "money", required: true, placeholder: "e.g. 3400.00" },
+        {
+          key: "category",
+          label: "Category",
+          type: "select",
+          options: ["salary", "bonus", "freelance", "dividend", "gift", "refund", "other"],
+        },
+        { key: "source", label: "Source", type: "text", placeholder: "e.g. Employer" },
+        { key: "note", label: "Note", type: "text" },
+      ],
     },
     {
       table: "expense_entries",
@@ -60,6 +109,13 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "amount", label: "Amount", format: "money" },
       ],
       orderBy: "spent_on",
+      fields: [
+        { key: "spent_on", label: "Spent on", type: "date", required: true },
+        { key: "amount", label: "Amount", type: "money", required: true, placeholder: "e.g. 42.50" },
+        { key: "category", label: "Category", type: "text", required: true, placeholder: "e.g. Groceries" },
+        { key: "merchant", label: "Merchant", type: "text", placeholder: "e.g. Sainsbury's" },
+        { key: "is_fixed", label: "Fixed cost", type: "checkbox" },
+      ],
     },
     {
       table: "bills",
@@ -72,6 +128,20 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
       ],
       orderBy: "next_due_on",
       ascending: true,
+      fields: [
+        { key: "name", label: "Bill", type: "text", required: true, placeholder: "e.g. Council tax" },
+        { key: "amount", label: "Amount", type: "money", required: true },
+        { key: "next_due_on", label: "Next due", type: "date" },
+        {
+          key: "frequency",
+          label: "Frequency",
+          type: "select",
+          options: ["weekly", "monthly", "quarterly", "annual", "one_off"],
+        },
+        { key: "due_day", label: "Day of month (1-31)", type: "number" },
+        { key: "category", label: "Category", type: "text" },
+        { key: "autopay", label: "Paid automatically", type: "checkbox" },
+      ],
     },
     {
       table: "debts",
@@ -83,6 +153,19 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "apr", label: "APR %", format: "number" },
       ],
       orderBy: "created_at",
+      fields: [
+        { key: "creditor", label: "Creditor", type: "text", required: true, placeholder: "e.g. Card provider" },
+        {
+          key: "debt_type",
+          label: "Type",
+          type: "select",
+          options: ["credit_card", "loan", "overdraft", "bnpl", "other"],
+        },
+        { key: "balance", label: "Balance", type: "money", required: true },
+        { key: "apr", label: "APR %", type: "number", step: "0.01" },
+        { key: "minimum_payment", label: "Minimum payment", type: "money" },
+        { key: "target_payoff", label: "Target payoff date", type: "date" },
+      ],
     },
   ],
   family: [
@@ -95,6 +178,12 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "birth_date", label: "Birthday", format: "date" },
       ],
       orderBy: "created_at",
+      fields: [
+        { key: "name", label: "Name", type: "text", required: true },
+        { key: "relationship", label: "Relationship", type: "text", placeholder: "e.g. Partner" },
+        { key: "birth_date", label: "Birthday", type: "date" },
+        { key: "is_child", label: "This is a child", type: "checkbox" },
+      ],
     },
     {
       table: "family_events",
@@ -107,6 +196,13 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
       ],
       orderBy: "starts_at",
       ascending: true,
+      fields: [
+        { key: "title", label: "Event", type: "text", required: true, placeholder: "e.g. Parents evening" },
+        { key: "starts_at", label: "Starts", type: "datetime", required: true },
+        { key: "category", label: "Category", type: "text", placeholder: "e.g. School" },
+        { key: "location", label: "Where", type: "text" },
+        { key: "notes", label: "Notes", type: "textarea" },
+      ],
     },
   ],
   fitness: [
@@ -155,6 +251,27 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
       ],
       orderBy: "slept_on",
     },
+    {
+      table: "body_measurements",
+      label: "Body measurements",
+      columns: [
+        { key: "measured_on", label: "Date", format: "date" },
+        { key: "waist_cm", label: "Waist (cm)", format: "number" },
+        { key: "chest_cm", label: "Chest (cm)", format: "number" },
+        { key: "hips_cm", label: "Hips (cm)", format: "number" },
+        { key: "thighs_cm", label: "Thighs (cm)", format: "number" },
+      ],
+      orderBy: "measured_on",
+      fields: [
+        { key: "measured_on", label: "Measured on", type: "date", required: true },
+        { key: "waist_cm", label: "Waist (cm)", type: "number", step: "0.1" },
+        { key: "chest_cm", label: "Chest (cm)", type: "number", step: "0.1" },
+        { key: "hips_cm", label: "Hips (cm)", type: "number", step: "0.1" },
+        { key: "arms_cm", label: "Arms (cm)", type: "number", step: "0.1" },
+        { key: "thighs_cm", label: "Thighs (cm)", type: "number", step: "0.1" },
+        { key: "neck_cm", label: "Neck (cm)", type: "number", step: "0.1" },
+      ],
+    },
   ],
   career: [
     {
@@ -167,6 +284,13 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "salary", label: "Salary", format: "money" },
       ],
       orderBy: "started_on",
+      fields: [
+        { key: "employer", label: "Employer", type: "text", required: true },
+        { key: "role", label: "Role", type: "text", required: true },
+        { key: "started_on", label: "Started on", type: "date" },
+        { key: "salary", label: "Salary", type: "money" },
+        { key: "is_current", label: "This is my current job", type: "checkbox" },
+      ],
     },
     {
       table: "job_applications",
@@ -178,6 +302,20 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "applied_on", label: "Applied", format: "date" },
       ],
       orderBy: "applied_on",
+      fields: [
+        { key: "company", label: "Company", type: "text", required: true },
+        { key: "role", label: "Role", type: "text", required: true },
+        {
+          key: "status",
+          label: "Status",
+          type: "select",
+          options: ["saved", "applied", "screening", "interview", "offer", "rejected", "withdrawn"],
+        },
+        { key: "applied_on", label: "Applied on", type: "date" },
+        { key: "location", label: "Location", type: "text" },
+        { key: "salary", label: "Salary", type: "money" },
+        { key: "url", label: "Link", type: "text", placeholder: "https://" },
+      ],
     },
     {
       table: "work_projects",
@@ -189,6 +327,18 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "priority", label: "Priority" },
       ],
       orderBy: "created_at",
+      fields: [
+        { key: "name", label: "Project", type: "text", required: true },
+        {
+          key: "status",
+          label: "Status",
+          type: "select",
+          options: ["planned", "active", "blocked", "done"],
+        },
+        { key: "due_on", label: "Due", type: "date" },
+        { key: "priority", label: "Priority", type: "text", placeholder: "e.g. High" },
+        { key: "notes", label: "Notes", type: "textarea" },
+      ],
     },
   ],
   home: [
@@ -204,6 +354,25 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
       ],
       orderBy: "due_day",
       ascending: true,
+      fields: [
+        { key: "name", label: "Bill", type: "text", required: true },
+        { key: "amount", label: "Amount", type: "money", required: true },
+        {
+          key: "category",
+          label: "Category",
+          type: "select",
+          options: ["rent", "mortgage", "utility", "insurance", "council", "subscription", "other"],
+        },
+        { key: "due_day", label: "Day of month (1-31)", type: "number" },
+        {
+          key: "frequency",
+          label: "Frequency",
+          type: "select",
+          options: ["weekly", "monthly", "quarterly", "annual", "one_off"],
+        },
+        { key: "provider", label: "Provider", type: "text" },
+        { key: "autopay", label: "Paid automatically", type: "checkbox" },
+      ],
     },
     {
       table: "subscriptions",
@@ -216,6 +385,19 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
       ],
       orderBy: "next_renewal",
       ascending: true,
+      fields: [
+        { key: "name", label: "Subscription", type: "text", required: true },
+        { key: "amount", label: "Amount", type: "money", required: true },
+        {
+          key: "billing_cycle",
+          label: "Cycle",
+          type: "select",
+          options: ["weekly", "monthly", "quarterly", "annual"],
+        },
+        { key: "next_renewal", label: "Next renewal", type: "date" },
+        { key: "category", label: "Category", type: "text" },
+        { key: "active", label: "Still active", type: "checkbox" },
+      ],
     },
     {
       table: "household_tasks",
@@ -227,6 +409,12 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
       ],
       orderBy: "due_on",
       ascending: true,
+      fields: [
+        { key: "title", label: "Task", type: "text", required: true },
+        { key: "due_on", label: "Due", type: "date" },
+        { key: "status", label: "Status", type: "select", options: ["open", "done"] },
+        { key: "recurrence", label: "Repeats", type: "text", placeholder: "e.g. Monthly" },
+      ],
     },
   ],
   travel: [
@@ -242,6 +430,15 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "status", label: "Status" },
       ],
       orderBy: "starts_on",
+      fields: [
+        { key: "name", label: "Trip", type: "text", required: true },
+        { key: "destination", label: "Destination", type: "text" },
+        { key: "starts_on", label: "From", type: "date" },
+        { key: "ends_on", label: "To", type: "date" },
+        { key: "budget", label: "Budget", type: "money" },
+        { key: "status", label: "Status", type: "select", options: ["idea", "planned", "booked", "completed"] },
+        { key: "travellers", label: "Travellers", type: "text" },
+      ],
     },
     {
       table: "travel_wishlist",
@@ -251,6 +448,11 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "estimated_cost", label: "Estimated cost", format: "money" },
       ],
       orderBy: "created_at",
+      fields: [
+        { key: "place", label: "Place", type: "text", required: true },
+        { key: "estimated_cost", label: "Estimated cost", type: "money" },
+        { key: "notes", label: "Notes", type: "textarea" },
+      ],
     },
   ],
   goals: [
@@ -267,6 +469,36 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "status", label: "Status" },
       ],
       orderBy: "created_at",
+      fields: [
+        { key: "title", label: "Goal", type: "text", required: true, placeholder: "e.g. Get below 90 kg" },
+        {
+          key: "category",
+          label: "Area",
+          type: "select",
+          options: ["financial", "health", "family", "career", "lifestyle", "education", "personal"],
+        },
+        { key: "current_value", label: "Current value", type: "number", step: "0.01" },
+        { key: "target_value", label: "Target value", type: "number", step: "0.01" },
+        { key: "unit", label: "Unit", type: "text", placeholder: "e.g. kg" },
+        { key: "deadline", label: "Deadline", type: "date" },
+        { key: "status", label: "Status", type: "select", options: ["active", "paused", "achieved", "dropped"] },
+      ],
     },
   ],
 };
+
+/** The module a table belongs to, or null if it is not writable from here. */
+export function moduleOfTable(table: string): string | null {
+  for (const [moduleKey, views] of Object.entries(MODULE_VIEWS)) {
+    if (views.some((v) => v.table === table)) return moduleKey;
+  }
+  return null;
+}
+
+export function viewForTable(table: string): RecordView | null {
+  for (const views of Object.values(MODULE_VIEWS)) {
+    const found = views.find((v) => v.table === table);
+    if (found) return found;
+  }
+  return null;
+}

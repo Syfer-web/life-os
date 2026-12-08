@@ -4,6 +4,7 @@ import { DeleteAccount } from "@/components/delete-account";
 import { PageHero, SectionLabel } from "@/components/page-hero";
 import { createClient } from "@/lib/supabase/server";
 import { MODULES, type ModuleKey } from "@/lib/modules";
+import { listBackups, signedUrl } from "@/lib/backup";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,25 @@ export default async function SettingsPage() {
       .eq("user_id", user.id)
       .eq("enabled", true),
   ]);
+
+  // Backups are listed with the service role because the bucket has no browser
+  // policies at all; only this server component can see them.
+  let latestBackup: { createdAt: string; url: string | null; count: number } | null = null;
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      const files = await listBackups(user.id);
+      if (files.length > 0) {
+        latestBackup = {
+          createdAt: files[0].createdAt,
+          url: await signedUrl(files[0].path),
+          count: files.length,
+        };
+      }
+    } catch {
+      // A missing bucket or a storage outage must not take Settings down.
+      latestBackup = null;
+    }
+  }
 
   const enabled = (modules ?? []).map((m) => m.module_key as ModuleKey);
   const switchable = MODULES.filter((m) => m.key !== "today").length;
@@ -69,6 +89,36 @@ export default async function SettingsPage() {
           Switch a module off to hide it from the dashboard and navigation. Its data is kept.
         </p>
         <ModuleToggles enabled={enabled} />
+      </section>
+
+      <SectionLabel>Backups</SectionLabel>
+      <section className="card p-5">
+        <p className="mb-3 text-sm muted">
+          Every night at 03:00 a copy of every row in your account is written to private storage,
+          and the last two weeks are kept. The database plan has no point-in-time recovery, so
+          this is what you would restore from.
+        </p>
+        {latestBackup ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm">
+              Latest backup <span className="font-medium">{latestBackup.createdAt.slice(0, 10)}</span>
+              {latestBackup.count > 1 ? ` · ${latestBackup.count} kept` : ""}
+            </p>
+            {latestBackup.url ? (
+              <a
+                href={latestBackup.url}
+                download
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium transition hover:bg-black/5 dark:hover:bg-white/5"
+              >
+                Download latest backup
+              </a>
+            ) : null}
+          </div>
+        ) : (
+          <p className="text-sm muted">
+            No backup has been taken yet. The first one runs tonight at 03:00.
+          </p>
+        )}
       </section>
 
       <SectionLabel>Your data</SectionLabel>

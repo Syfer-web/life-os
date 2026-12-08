@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/signup", "/offline"];
+const PUBLIC_PATHS = ["/login", "/signup", "/offline", "/privacy"];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -38,6 +38,11 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const path = request.nextUrl.pathname;
+
+  // Route handlers check their own caller: a cron job has no session, and a
+  // redirect to the sign-in page would be the wrong answer for an API call.
+  if (path.startsWith("/api/")) return response;
+
   // The landing page is the only public page besides sign-in and sign-up.
   const isLanding = path === "/";
   const isPublic = isLanding || PUBLIC_PATHS.some((p) => path.startsWith(p));

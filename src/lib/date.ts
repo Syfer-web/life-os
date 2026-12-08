@@ -93,6 +93,46 @@ export function dateTimeIn(iso: string, timeZone: string): string {
   }).format(date);
 }
 
+/**
+ * Convert a wall-clock date and time in the user's own time zone into the
+ * instant to store.
+ *
+ * `datetime-local` inputs give "2026-12-10T18:30" with no offset. Parsing that
+ * on the server would read it as UTC, which silently shifts every event by the
+ * user's offset.
+ */
+export function zonedToUtc(local: string, timeZone: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(local.trim());
+  if (!match) return null;
+  const [y, m, d, hh, mm] = match.slice(1).map(Number);
+  const guess = Date.UTC(y, m - 1, d, hh, mm);
+  return new Date(guess - zoneOffsetMs(new Date(guess), timeZone)).toISOString();
+}
+
+/** How far ahead of UTC a zone is at a given instant, in milliseconds. */
+function zoneOffsetMs(date: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: safeTimeZone(timeZone),
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(date);
+  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0);
+  const asUtc = Date.UTC(
+    get("year"),
+    get("month") - 1,
+    get("day"),
+    get("hour") % 24,
+    get("minute"),
+    get("second"),
+  );
+  return asUtc - date.getTime();
+}
+
 export function money(amount: number | null | undefined, currency = "GBP"): string {
   if (amount === null || amount === undefined) return "—";
   const code = CURRENCY_CODES.has(currency.toUpperCase()) ? currency.toUpperCase() : null;

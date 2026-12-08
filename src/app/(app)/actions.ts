@@ -17,6 +17,10 @@ import {
   workoutSchema,
 } from "@/lib/validation";
 import { sleepDurationMinutes } from "@/lib/health";
+import { moduleOfTable, viewForTable } from "@/lib/module-views";
+import { zonedToUtc } from "@/lib/date";
+import { answerQuestion } from "@/lib/assistant";
+import { getTodayData } from "@/lib/dashboard";
 
 async function requireUser() {
   const supabase = await createClient();
@@ -249,6 +253,140 @@ export async function logWorkout(formData: FormData) {
     : await supabase.from("workout_sessions").insert(row);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/today");
+  return { ok: true };
+}
+
+/**
+ * Add a row to any table a module page exposes.
+ *
+ * The table name comes from the form, so it is checked against the view
+ * registry rather than trusted: a table that is not listed here cannot be
+ * written to from the browser at all. Every field is coerced and checked
+ * against the same registry before the insert.
+ */
+export async function addRecord(formData: FormData) {
+  const { supabase, user } = await requireUser();
+  const table = String(formData.get("table") ?? "");
+  const view = viewForTable(table);
+  const moduleKey = moduleOfTable(table);
+
+  if (!view || !moduleKey || !view.fields) {
+    return { ok: false, error: "That table cannot be added to from here." };
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("timezone")
+    .eq("id", user.id)
+    .maybeSingle();
+  const timezone = (profile?.timezone as string) || "Europe/London";
+
+  const row: Record<string, unknown> = { user_id: user.id };
+  for (const field of view.fields) {
+    const raw = formData.get(field.key);
+    const text = typeof raw === "string" ? raw.trim() : "";
+
+    if (field.type === "checkbox") {
+      row[field.key] = raw === "on" || raw === "true";
+      continue;
+    }
+
+    if (text === "") {
+      if (field.required) return { ok: false, error: `${field.label} is required.` };
+      continue;
+    }
+
+    switch (field.type) {
+      case "number":
+      case "money": {
+        const value = Number(text);
+        if (!Number.isFinite(value)) return { ok: false, error: `${field.label} must be a number.` };
+        row[field.key] = value;
+        break;
+      }
+      case "select": {
+        if (field.options && !field.options.includes(text)) {
+          return { ok: false, error: `${field.label} is not one of the allowed values.` };
+        }
+        row[field.key] = text;
+        break;
+      }
+      case "datetime": {
+        const instant = zonedToUtc(text, timezone);
+        if (!instant) return { ok: false, error: `${field.label} must be a date and time.` };
+        row[field.key] = instant;
+        break;
+      }
+      case "date":
+      case "time": {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(text) && !/^\d{1,2}:\d{2}$/.test(text)) {
+          return { ok: false, error: `${field.label} is not a valid value.` };
+        }
+        row[field.key] = text;
+        break;
+      }
+      default:
+        row[field.key] = text;
+    }
+  }
+
+  const { error } = await supabase.from(table).insert(row);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(`/${moduleKey}`);
+  revalidatePath("/today");
+  return { ok: true };
+}
+
+/** Remove a row the signed-in person owns. */
+export async function deleteRecord(formData: FormData) {
+  const { supabase, user } = await requireUser();
+  const table = String(formData.get("table") ?? "");
+  const id = String(formData.get("id") ?? "");
+  const moduleKey = moduleOfTable(table);
+
+  if (!viewForTable(table) || !moduleKey || !id) {
+    return { ok: false, error: "That record cannot be removed from here." };
+  }
+
+  const { error } = await supabase.from(table).delete().eq("id", id).eq("user_id", user.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(`/${moduleKey}`);
+  revalidatePath("/today");
+  return { ok: true };
+}
+
+/**
+ * Ask a question and store both sides of the exchange.
+ *
+ * The answer is calculated from the person's own rows, so it can be wrong only
+ * if the data or the calculation is wrong - never because a model guessed.
+ */
+export async function askAssistant(formData: FormData) {
+  const { supabase, user } = await requireUser();
+  // A suggestion chip and the text box are two different fields, so a chip
+  // cannot be overridden by whatever happens to be in the box.
+  const suggestion = String(formData.get("suggestion") ?? "").trim();
+  const question = suggestion || String(formData.get("question") ?? "").trim();
+  if (!question) return { ok: false, error: "Type a question first." };
+
+  const data = await getTodayData();
+  if (!data) return { ok: false, error: "Could not read your data." };
+
+  const answer = answerQuestion(question, data);
+
+  const { error } = await supabase.from("assistant_messages").insert([
+    { user_id: user.id, role: "user", content: question },
+    {
+      user_id: user.id,
+      role: "assistant",
+      content: answer.text,
+      module_scope: answer.matched ? "data" : "unsupported",
+      context_snapshot: { basis: answer.basis, asked_on: data.today },
+    },
+  ]);
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/assistant");
   return { ok: true };
 }
 

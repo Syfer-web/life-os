@@ -231,6 +231,9 @@ export default function LandingPage() {
         <div className="mx-auto flex max-w-5xl flex-col gap-2 px-4 py-8 text-xs muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>LIFE OS — a private personal life dashboard.</p>
           <div className="flex items-center gap-4">
+            <Link href="/privacy" className="underline">
+              Privacy policy
+            </Link>
             <a href="#privacy" className="underline">
               How your data is handled
             </a>

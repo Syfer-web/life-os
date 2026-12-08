@@ -6,6 +6,8 @@ import { MODULE_VIEWS, type RecordView, type ViewColumn } from "@/lib/module-vie
 import { money } from "@/lib/date";
 import { shortTime } from "@/lib/health";
 import { PageHero, SectionLabel } from "@/components/page-hero";
+import { RecordForm } from "@/components/record-form";
+import { DeleteRecordButton } from "@/components/delete-record";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +43,8 @@ async function loadView(
   userId: string,
   view: RecordView,
 ) {
-  const select = view.columns.map((c) => c.key).join(",");
+  // `id` is always fetched so a row can be removed, even though it is not shown.
+  const select = ["id", ...view.columns.map((c) => c.key)].join(",");
   const { data, error } = await supabase
     .from(view.table)
     .select(select)
@@ -151,6 +154,9 @@ export default async function ModulePage({
                         {c.label}
                       </th>
                     ))}
+                    <th scope="col" className="py-2 text-right text-xs font-medium uppercase tracking-wide muted">
+                      <span className="sr-only">Remove</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -164,12 +170,28 @@ export default async function ModulePage({
                           {formatCell(row[c.key], c.format, currency)}
                         </td>
                       ))}
+                      <td className="py-2.5 text-right align-top">
+                        <DeleteRecordButton
+                          table={view.table}
+                          id={String(row.id ?? "")}
+                          name={String(row[view.columns[0]?.key] ?? view.label)}
+                        />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
+
+          {view.fields ? (
+            <details className="mt-3 border-t border-[var(--border)] pt-3">
+              <summary className="flex min-h-[44px] cursor-pointer list-none items-center text-sm font-medium underline underline-offset-4">
+                Add {view.label.toLowerCase()}
+              </summary>
+              <RecordForm table={view.table} label={view.label} fields={view.fields} />
+            </details>
+          ) : null}
         </section>
       ))}
 
