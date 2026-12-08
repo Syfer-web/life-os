@@ -498,6 +498,31 @@ export default async function TodayPage() {
                 {money(d.finance.monthExpenses, d.currency)} out
               </p>
               <p className="muted">Debt: {money(d.finance.totalDebt, d.currency)}</p>
+              {d.finance.topCategories.length > 0 ? (
+                <div className="pt-2">
+                  <p className="text-xs font-medium uppercase tracking-wide muted">
+                    Where it went
+                  </p>
+                  <ul className="mt-1.5 space-y-1.5">
+                    {d.finance.topCategories.map((c) => (
+                      <li key={c.category}>
+                        <div className="flex justify-between text-xs">
+                          <span className="truncate">{c.category}</span>
+                          <span className="shrink-0 tabular-nums muted">
+                            {money(c.amount, d.currency)} · {c.share}%
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--track)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--warn)]"
+                            style={{ width: `${Math.max(4, c.share)}%` }}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </div>
           ) : (
             <Empty>

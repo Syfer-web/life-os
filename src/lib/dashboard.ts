@@ -88,6 +88,8 @@ export type FinanceSummary = {
   totalDebt: number;
   debtCount: number;
   accountsCount: number;
+  /** Where this month's spending went, largest first. */
+  topCategories: Array<{ category: string; amount: number; share: number }>;
 };
 
 export type FamilySummary = {
@@ -255,7 +257,7 @@ export async function getTodayData(): Promise<TodayData | null> {
       .lte("received_on", monthEnd),
     supabase
       .from("expense_entries")
-      .select("amount")
+      .select("amount, category")
       .eq("user_id", user.id)
       .gte("spent_on", monthStart)
       .lte("spent_on", monthEnd),
@@ -480,6 +482,9 @@ export async function getTodayData(): Promise<TodayData | null> {
       totalDebt,
       debtCount: debts.length,
       accountsCount: accounts.length,
+      topCategories: topCategories(
+        (expensesRes.data ?? []) as Array<{ amount: number; category: string }>,
+      ),
     },
     family: {
       hasData: (membersRes.data ?? []).length > 0 || (eventsRes.data ?? []).length > 0,
@@ -584,6 +589,28 @@ export type BriefingLine = {
   text: string;
   kind: "attention" | "done" | "info";
 };
+
+/** The four categories that took the most this month, with their share. */
+function topCategories(
+  rows: Array<{ amount: number; category: string }>,
+): Array<{ category: string; amount: number; share: number }> {
+  const totals = new Map<string, number>();
+  let all = 0;
+  for (const row of rows) {
+    const amount = Number(row.amount) || 0;
+    totals.set(row.category, (totals.get(row.category) ?? 0) + amount);
+    all += amount;
+  }
+  if (all === 0) return [];
+  return [...totals.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([category, amount]) => ({
+      category,
+      amount,
+      share: Math.round((amount / all) * 100),
+    }));
+}
 
 function buildBriefing(d: TodayData): BriefingLine[] {
   const lines: BriefingLine[] = [];

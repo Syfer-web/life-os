@@ -14,7 +14,7 @@ const INPUT =
 const PRIMARY =
   "min-h-[44px] shrink-0 rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-[var(--navy)]";
 const QUIET =
-  "min-h-[44px] px-2 text-xs muted underline underline-offset-4 transition hover:text-[var(--ink)] disabled:opacity-50";
+  "min-h-[44px] min-w-[44px] px-2 text-xs muted underline underline-offset-4 transition hover:text-[var(--ink)] disabled:opacity-50";
 
 /** The value a stored row should pre-fill a field with. */
 function initial(field: ViewField, value: unknown, timezone: string): string {
