@@ -157,6 +157,7 @@ export default async function ModulePage({
                       currency={currency}
                       timezone={timezone}
                       label={view.label}
+                      markPaid={view.markPaid}
                     />
                   ))}
                 </tbody>

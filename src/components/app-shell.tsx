@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Moon,
   Plane,
+  Search,
   Settings,
   Sparkles,
   Sun,
@@ -107,6 +108,14 @@ export function AppShell({
               {displayName || email || "Your life, one place"}
             </p>
           </div>
+          <form action="/search" method="get" className="mb-4">
+            <input
+              name="q"
+              aria-label="Search your data"
+              placeholder="Search…"
+              className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-white placeholder:text-slate-400"
+            />
+          </form>
           <nav className="space-y-1">
             {visible.map((m) => {
               const Icon = ICONS[m.icon] ?? LayoutDashboard;
@@ -157,6 +166,13 @@ export function AppShell({
         <header className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2 lg:hidden">
           <p className="text-sm font-semibold tracking-tight">LIFE OS</p>
           <div className="flex items-center gap-1">
+            <Link
+              href="/search"
+              aria-label="Search"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--muted)] hover:bg-black/5 dark:hover:bg-white/5"
+            >
+              <Search className="h-4 w-4" />
+            </Link>
             <button
               type="button"
               onClick={toggleTheme}

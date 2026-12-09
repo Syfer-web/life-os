@@ -154,6 +154,34 @@ export function localDateTimeIn(iso: string, timeZone: string): string {
   return `${get("year")}-${get("month")}-${get("day")}T${hour}:${get("minute")}`;
 }
 
+/**
+ * The date a recurring bill falls due next, from the one it was due on.
+ *
+ * The day is clamped to the length of the target month, so a bill due on the
+ * 31st becomes the 28th in February rather than rolling into March.
+ */
+export function nextDueDate(current: string, frequency: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(current);
+  if (!match) return null;
+  const [y, m, d] = match.slice(1).map(Number);
+
+  if (frequency === "one_off") return null;
+  if (frequency === "weekly") return shiftDays(y, m, d, 7);
+  const months = frequency === "quarterly" ? 3 : frequency === "annual" ? 12 : 1;
+
+  const targetMonth = m - 1 + months;
+  const year = y + Math.floor(targetMonth / 12);
+  const month = ((targetMonth % 12) + 12) % 12;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const day = Math.min(d, lastDay);
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function shiftDays(y: number, m: number, d: number, days: number): string {
+  const next = new Date(Date.UTC(y, m - 1, d + days));
+  return next.toISOString().slice(0, 10);
+}
+
 export function money(amount: number | null | undefined, currency = "GBP"): string {
   if (amount === null || amount === undefined) return "—";
   const code = CURRENCY_CODES.has(currency.toUpperCase()) ? currency.toUpperCase() : null;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isLastNight, plural, shortTime, sleepDurationMinutes } from "@/lib/health";
-import { dateTimeIn, localDateOf, localDateTimeIn, zonedToUtc } from "@/lib/date";
+import { dateTimeIn, localDateOf, localDateTimeIn, nextDueDate, zonedToUtc } from "@/lib/date";
 
 describe("sleepDurationMinutes", () => {
   it("measures a night that crosses midnight", () => {
@@ -125,6 +125,42 @@ describe("zonedToUtc", () => {
   it("returns null for anything that is not a local date and time", () => {
     expect(zonedToUtc("tomorrow", "Europe/London")).toBeNull();
     expect(zonedToUtc("", "Europe/London")).toBeNull();
+  });
+});
+
+describe("nextDueDate", () => {
+  it("adds a month for a monthly bill", () => {
+    expect(nextDueDate("2026-12-10", "monthly")).toBe("2027-01-10");
+  });
+
+  it("clamps a day that does not exist in the target month", () => {
+    // The 31st becomes the 28th in February, not the 3rd of March.
+    expect(nextDueDate("2027-01-31", "monthly")).toBe("2027-02-28");
+    // And the 29th in a non-leap year.
+    expect(nextDueDate("2027-01-29", "monthly")).toBe("2027-02-28");
+  });
+
+  it("handles a leap year", () => {
+    expect(nextDueDate("2028-01-31", "monthly")).toBe("2028-02-29");
+  });
+
+  it("adds a week, a quarter and a year", () => {
+    expect(nextDueDate("2026-12-10", "weekly")).toBe("2026-12-17");
+    expect(nextDueDate("2026-12-10", "quarterly")).toBe("2027-03-10");
+    expect(nextDueDate("2026-12-10", "annual")).toBe("2027-12-10");
+  });
+
+  it("crosses a year boundary", () => {
+    expect(nextDueDate("2026-12-20", "monthly")).toBe("2027-01-20");
+    expect(nextDueDate("2026-12-30", "weekly")).toBe("2027-01-06");
+  });
+
+  it("returns nothing for a one-off bill", () => {
+    expect(nextDueDate("2026-12-10", "one_off")).toBeNull();
+  });
+
+  it("returns nothing for a value that is not a date", () => {
+    expect(nextDueDate("soon", "monthly")).toBeNull();
   });
 });
 

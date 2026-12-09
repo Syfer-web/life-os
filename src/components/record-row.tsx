@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { updateRecord } from "@/app/(app)/actions";
 import { DeleteRecordButton } from "@/components/delete-record";
+import { MarkPaidButton } from "@/components/mark-paid";
 import { formatCell } from "@/lib/format-cell";
 import { localDateTimeIn } from "@/lib/date";
 import type { ViewColumn, ViewField } from "@/lib/module-views";
@@ -40,6 +41,7 @@ export function RecordRow({
   currency,
   timezone,
   label,
+  markPaid,
 }: {
   table: string;
   columns: ViewColumn[];
@@ -48,6 +50,7 @@ export function RecordRow({
   currency: string;
   timezone: string;
   label: string;
+  markPaid?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
@@ -55,7 +58,11 @@ export function RecordRow({
     null,
   );
 
-  const name = String(row[columns[0]?.key] ?? label);
+  // Name the row by its first word-like column, so "Remove" reads as
+  // "Remove Renew home insurance" rather than "Remove 2026-12-20".
+  const nameColumn =
+    columns.find((c) => !c.format || c.format === "text") ?? columns[0];
+  const name = String(row[nameColumn?.key] ?? label);
 
   return (
     <>
@@ -67,6 +74,9 @@ export function RecordRow({
         ))}
         <td className="sticky right-0 bg-[var(--surface)] py-2.5 pl-3 text-right align-top">
           <div className="flex justify-end gap-1">
+            {markPaid ? (
+              <MarkPaidButton table={table} id={String(row.id ?? "")} name={name} />
+            ) : null}
             {fields ? (
               <button
                 type="button"

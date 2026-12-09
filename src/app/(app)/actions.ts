@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { todayIn } from "@/lib/date";
 import {
   blankToUndefined,
   foodSchema,
@@ -18,7 +17,7 @@ import {
 } from "@/lib/validation";
 import { sleepDurationMinutes } from "@/lib/health";
 import { moduleOfTable, viewForTable } from "@/lib/module-views";
-import { zonedToUtc } from "@/lib/date";
+import { nextDueDate, todayIn, zonedToUtc } from "@/lib/date";
 import { answerQuestion } from "@/lib/assistant";
 import { getTodayData } from "@/lib/dashboard";
 
@@ -411,6 +410,50 @@ export async function updateRecord(formData: FormData) {
   revalidatePath(`/${moduleKey}`);
   revalidatePath("/today");
   return { ok: true };
+}
+
+/**
+ * Mark a bill as paid and roll its date forward.
+ *
+ * Without this a bill's stored date never moved, so a paid bill stayed "due"
+ * until it was edited by hand.
+ */
+export async function markBillPaid(formData: FormData) {
+  const { supabase, user } = await requireUser();
+  const table = String(formData.get("table") ?? "");
+  const id = String(formData.get("id") ?? "");
+
+  if (!["bills", "home_bills"].includes(table) || !id) {
+    return { ok: false, error: "Only bills can be marked paid." };
+  }
+
+  const { data: bill } = await supabase
+    .from(table)
+    .select("id, name, next_due_on, frequency")
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (!bill) return { ok: false, error: "That bill could not be found." };
+
+  const frequency = (bill.frequency as string) || "monthly";
+  const current = (bill.next_due_on as string) || todayIn("Europe/London");
+  const next = nextDueDate(current, frequency);
+
+  const { error } = await supabase
+    .from(table)
+    .update({ next_due_on: next })
+    .eq("id", id)
+    .eq("user_id", user.id);
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/finance");
+  revalidatePath("/home");
+  revalidatePath("/today");
+  return {
+    ok: true,
+    next: next ?? "never again",
+    name: bill.name as string,
+  };
 }
 
 /** Remove a row the signed-in person owns. */

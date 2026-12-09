@@ -49,6 +49,8 @@ export type RecordView = {
   limit?: number;
   /** Fields for adding a row. Omit to make the table read-only here. */
   fields?: ViewField[];
+  /** Shows a "Paid" control that rolls the due date forward. */
+  markPaid?: boolean;
 };
 
 export const MODULE_VIEWS: Record<string, RecordView[]> = {
@@ -128,6 +130,7 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
       ],
       orderBy: "next_due_on",
       ascending: true,
+      markPaid: true,
       fields: [
         { key: "name", label: "Bill", type: "text", required: true, placeholder: "e.g. Council tax" },
         { key: "amount", label: "Amount", type: "money", required: true },
@@ -349,11 +352,12 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "name", label: "Bill" },
         { key: "category", label: "Category" },
         { key: "amount", label: "Amount", format: "money" },
-        { key: "due_day", label: "Day of month", format: "number" },
+        { key: "next_due_on", label: "Next due", format: "date" },
         { key: "frequency", label: "Frequency" },
       ],
-      orderBy: "due_day",
+      orderBy: "next_due_on",
       ascending: true,
+      markPaid: true,
       fields: [
         { key: "name", label: "Bill", type: "text", required: true },
         { key: "amount", label: "Amount", type: "money", required: true },
@@ -414,6 +418,23 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "due_on", label: "Due", type: "date" },
         { key: "status", label: "Status", type: "select", options: ["open", "done"] },
         { key: "recurrence", label: "Repeats", type: "text", placeholder: "e.g. Monthly" },
+      ],
+    },
+    {
+      table: "reminders",
+      label: "Reminders",
+      columns: [
+        { key: "remind_at", label: "When", format: "date" },
+        { key: "title", label: "Reminder" },
+        { key: "recurrence", label: "Repeats" },
+      ],
+      orderBy: "remind_at",
+      ascending: true,
+      fields: [
+        { key: "title", label: "Reminder", type: "text", required: true, placeholder: "e.g. Renew home insurance" },
+        { key: "remind_at", label: "When", type: "datetime", required: true },
+        { key: "recurrence", label: "Repeats", type: "text", placeholder: "e.g. Yearly" },
+        { key: "is_shared", label: "Shared with the household", type: "checkbox" },
       ],
     },
   ],
