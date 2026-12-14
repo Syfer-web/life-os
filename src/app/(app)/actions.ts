@@ -329,7 +329,24 @@ export async function addRecord(formData: FormData) {
     }
   }
 
-  const { error } = await supabase.from(table).insert(row);
+  // A calorie range is stored as a pair, and the table refuses half of one.
+  // Say that plainly instead of letting the CHECK constraint text through.
+  if (table === "weight_entries") {
+    const lo = row.kcal_min;
+    const hi = row.kcal_max;
+    if ((lo == null) !== (hi == null)) {
+      return { ok: false, error: "Give both calorie figures, or leave both empty." };
+    }
+    if (lo != null && hi != null && Number(hi) < Number(lo)) {
+      return { ok: false, error: "The high calorie figure cannot be below the low one." };
+    }
+  }
+
+  const query = view.upsertOn
+    ? supabase.from(table).upsert(row, { onConflict: view.upsertOn.join(",") })
+    : supabase.from(table).insert(row);
+
+  const { error } = await query;
   if (error) return { ok: false, error: error.message };
   revalidatePath(`/${moduleKey}`);
   revalidatePath("/today");
@@ -398,6 +415,18 @@ export async function updateRecord(formData: FormData) {
       }
       default:
         row[field.key] = text;
+    }
+  }
+
+  // Same pair rule as adding, so an edit cannot leave half a calorie range.
+  if (table === "weight_entries") {
+    const lo = row.kcal_min;
+    const hi = row.kcal_max;
+    if ((lo == null) !== (hi == null)) {
+      return { ok: false, error: "Give both calorie figures, or leave both empty." };
+    }
+    if (lo != null && hi != null && Number(hi) < Number(lo)) {
+      return { ok: false, error: "The high calorie figure cannot be below the low one." };
     }
   }
 

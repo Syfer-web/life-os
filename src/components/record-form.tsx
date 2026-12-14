@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef, useTransition, type FormEvent } from "react";
 import { addRecord } from "@/app/(app)/actions";
 import type { ViewField } from "@/lib/module-views";
 
@@ -19,14 +19,43 @@ const PRIMARY =
  * in step. The server re-validates everything; this form only decides which
  * control to draw.
  */
-export function RecordForm({ table, label, fields }: { table: string; label: string; fields: ViewField[] }) {
+export function RecordForm({
+  table,
+  label,
+  fields,
+  today,
+}: {
+  table: string;
+  label: string;
+  fields: ViewField[];
+  /** Today in the owner's time zone, for fields marked defaultToday. */
+  today?: string;
+}) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     async (_prev: ActionState, fd: FormData) => addRecord(fd),
     null,
   );
+  const formRef = useRef<HTMLFormElement>(null);
+  const [, startTransition] = useTransition();
+
+  // React resets a <form action={...}> after every submission, including one
+  // the server rejected. A validation error therefore wiped everything the
+  // person had typed and they had to enter it all again. Submitting through
+  // onSubmit keeps the values until the save actually succeeds.
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startTransition(() => formAction(fd));
+  }
+
+  // Clearing only on success also puts a defaultToday date back to today, so
+  // the next entry starts from the right day rather than the one just saved.
+  useEffect(() => {
+    if (state?.ok) formRef.current?.reset();
+  }, [state]);
 
   return (
-    <form action={formAction} className="mt-3 space-y-3">
+    <form ref={formRef} onSubmit={handleSubmit} className="mt-3 space-y-3">
       <input type="hidden" name="table" value={table} />
       <div className="grid gap-3 sm:grid-cols-2">
         {fields.map((f) => {
@@ -84,6 +113,7 @@ export function RecordForm({ table, label, fields }: { table: string; label: str
                   step={f.step ?? (f.type === "money" ? "0.01" : undefined)}
                   required={f.required}
                   placeholder={f.placeholder}
+                  defaultValue={f.defaultToday && f.type === "date" ? today : undefined}
                   className={INPUT}
                 />
               )}

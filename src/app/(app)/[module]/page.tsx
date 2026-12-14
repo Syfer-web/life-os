@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { MODULE_BY_KEY, isModuleKey } from "@/lib/modules";
 import { MODULE_VIEWS, type RecordView } from "@/lib/module-views";
+import { todayIn } from "@/lib/date";
 import { PageHero, SectionLabel } from "@/components/page-hero";
 import { RecordForm } from "@/components/record-form";
 import { RecordRow } from "@/components/record-row";
@@ -63,6 +64,7 @@ export default async function ModulePage({
   ]);
   const currency = (profile?.currency as string) || "GBP";
   const timezone = (profile?.timezone as string) || "Europe/London";
+  const today = todayIn(timezone);
 
   if (setting && setting.enabled === false) {
     return (
@@ -170,7 +172,7 @@ export default async function ModulePage({
               <summary className="flex min-h-[44px] cursor-pointer list-none items-center text-sm font-medium underline underline-offset-4">
                 Add {view.label.toLowerCase()}
               </summary>
-              <RecordForm table={view.table} label={view.label} fields={view.fields} />
+              <RecordForm table={view.table} label={view.label} fields={view.fields} today={today} />
             </details>
           ) : null}
         </section>

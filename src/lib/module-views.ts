@@ -38,6 +38,8 @@ export type ViewField = {
   options?: string[];
   placeholder?: string;
   step?: string;
+  /** A date field that starts on today, in the owner's own time zone. */
+  defaultToday?: boolean;
 };
 
 export type RecordView = {
@@ -49,6 +51,13 @@ export type RecordView = {
   limit?: number;
   /** Fields for adding a row. Omit to make the table read-only here. */
   fields?: ViewField[];
+  /**
+   * Columns that together identify a row, when the table allows only one per
+   * owner. Adding a row for a day that already has one updates it instead of
+   * failing on the unique constraint. Without this, a second entry for the same
+   * day returns raw Postgres text to the person.
+   */
+  upsertOn?: string[];
   /** Shows a "Paid" control that rolls the due date forward. */
   markPaid?: boolean;
 };
@@ -215,9 +224,26 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
       columns: [
         { key: "logged_on", label: "Date", format: "date" },
         { key: "weight_kg", label: "Weight (kg)", format: "number" },
+        { key: "kcal_min", label: "kcal low", format: "number" },
+        { key: "kcal_max", label: "kcal high", format: "number" },
         { key: "note", label: "Note" },
       ],
       orderBy: "logged_on",
+      // One row per day, so a second entry for a day replaces the first rather
+      // than failing on weight_entries_user_id_logged_on_key.
+      upsertOn: ["user_id", "logged_on"],
+      fields: [
+        { key: "logged_on", label: "Date", type: "date", required: true, defaultToday: true },
+        { key: "weight_kg", label: "Weight (kg)", type: "number", required: true, step: "0.05" },
+        { key: "kcal_min", label: "Calories low", type: "number", placeholder: "e.g. 1610" },
+        { key: "kcal_max", label: "Calories high", type: "number", placeholder: "e.g. 1905" },
+        {
+          key: "note",
+          label: "Note",
+          type: "textarea",
+          placeholder: "e.g. Food log incomplete",
+        },
+      ],
     },
     {
       table: "food_diary_entries",
