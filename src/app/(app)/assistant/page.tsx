@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AskForm } from "@/components/ask-form";
+import { AiAsk } from "@/components/ai-ask";
 import { PageHero } from "@/components/page-hero";
 import { SUGGESTED_QUESTIONS } from "@/lib/assistant";
 
@@ -59,6 +60,15 @@ export default async function AssistantPage() {
           { label: "Questions", value: String(SUGGESTED_QUESTIONS.length), sub: "you can ask" },
         ]}
       />
+
+      <section className="card-metric p-4 sm:p-5">
+        <h2 className="mb-1 text-sm font-semibold">Ask the assistant</h2>
+        <p className="text-xs muted">
+          This one uses a language model. It reads a snapshot of your records and can look things
+          up on the internet when a question needs it. It cannot change anything.
+        </p>
+        <AiAsk />
+      </section>
 
       <section className="card-metric p-4 sm:p-5">
         <h2 className="mb-3 text-sm font-semibold">Ask a question</h2>

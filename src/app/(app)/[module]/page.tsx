@@ -7,6 +7,7 @@ import { todayIn } from "@/lib/date";
 import { PageHero, SectionLabel } from "@/components/page-hero";
 import { RecordForm } from "@/components/record-form";
 import { RecordRow } from "@/components/record-row";
+import { AiWeightPrompt } from "@/components/ai-weight-prompt";
 
 export const dynamic = "force-dynamic";
 
@@ -172,6 +173,7 @@ export default async function ModulePage({
               <summary className="flex min-h-[44px] cursor-pointer list-none items-center text-sm font-medium underline underline-offset-4">
                 Add {view.label.toLowerCase()}
               </summary>
+              {view.table === "weight_entries" ? <AiWeightPrompt /> : null}
               <RecordForm table={view.table} label={view.label} fields={view.fields} today={today} />
             </details>
           ) : null}
