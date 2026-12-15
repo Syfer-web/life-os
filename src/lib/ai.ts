@@ -65,6 +65,13 @@ export type ModelReply = {
  * A search-heavy turn can stop part-way with `stop_reason: "pause_turn"` and no
  * final answer. The documented recovery is to append the returned content as an
  * assistant message and ask again, which is what the loop below does.
+ *
+ * There is a second way to come back with nothing. This model reasons before it
+ * answers, and the reasoning comes out of the same `max_tokens` budget. A small
+ * budget is therefore spent entirely on thinking, the reply is a lone `thinking`
+ * block with `stop_reason: "max_tokens"`, and there is no text to show. That is
+ * not a model failure and not the owner's fault, so it is retried with more
+ * room rather than reported as "the assistant returned nothing".
  */
 export async function callModel({
   system,
@@ -82,11 +89,15 @@ export async function callModel({
   const key = process.env.MINIMAX_API_KEY;
   if (!key) throw new AiError("The assistant is not configured on this server.");
 
+  /** Ceiling on the retry, so a model that will not stop thinking cannot run the bill up. */
+  const MAX_BUDGET = 8_000;
+
   const turns = [...messages];
   const searches: string[] = [];
   let lastText = "";
+  let budget = maxTokens;
 
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -101,7 +112,7 @@ export async function callModel({
         },
         body: JSON.stringify({
           model: MODEL,
-          max_tokens: maxTokens,
+          max_tokens: budget,
           system,
           messages: turns,
           ...(webSearch ? { tools: [{ type: "web_search_20250305", name: "web_search" }] } : {}),
@@ -141,6 +152,15 @@ export async function callModel({
     }
     const texts = blocks.filter((b) => b.type === "text" && b.text).map((b) => b.text as string);
     if (texts.length > 0) lastText = texts[texts.length - 1];
+
+    // Ran out of budget mid-thought and produced no answer. Retry the same
+    // turns with more room; appending the thinking would only make it think
+    // about the thinking.
+    if (body.stop_reason === "max_tokens" && !lastText) {
+      if (budget >= MAX_BUDGET) break;
+      budget = Math.min(budget * 4, MAX_BUDGET);
+      continue;
+    }
 
     if (body.stop_reason !== "pause_turn") break;
 

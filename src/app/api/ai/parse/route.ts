@@ -93,7 +93,10 @@ export async function POST(request: Request) {
     const reply = await callModel({
       system: SYSTEM.replace("{TODAY}", today).replace("{TZ}", timezone),
       messages: [{ role: "user", content: text }],
-      maxTokens: 400,
+      // This model reasons before it answers and the reasoning shares this
+      // budget. At 400 tokens the whole budget went on thinking and no answer
+      // ever came back; 2000 leaves room for the JSON, which is ~100 tokens.
+      maxTokens: 2000,
       webSearch: false,
     });
 

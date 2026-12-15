@@ -102,7 +102,9 @@ export async function POST(request: Request) {
     const reply = await callModel({
       system,
       messages: [{ role: "user", content: question }],
-      maxTokens: 900,
+      // Reasoning shares this budget with the answer, and a search-heavy turn
+      // has more to reason about. 2000 keeps a normal answer inside one call.
+      maxTokens: 2000,
       webSearch: maySearch,
       timeoutMs: 90_000,
     });

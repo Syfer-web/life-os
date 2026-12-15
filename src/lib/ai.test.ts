@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { parseJsonObject, weightProposalSchema } from "./ai";
+import { afterEach, describe, expect, it } from "vitest";
+import { callModel, parseJsonObject, weightProposalSchema } from "./ai";
 
 /**
  * The model is told to reply with JSON and will sometimes wrap it in a fence
@@ -126,5 +126,105 @@ describe("weightProposalSchema", () => {
 
   it("rejects an over-long note", () => {
     expect(weightProposalSchema.safeParse({ ...good, note: "x".repeat(501) }).success).toBe(false);
+  });
+});
+
+/**
+ * The model reasons before it answers and the reasoning shares the max_tokens
+ * budget, so a small budget comes back as a lone `thinking` block with
+ * `stop_reason: "max_tokens"` and nothing to show. That must be retried with
+ * more room, not reported to the owner as "the assistant returned nothing".
+ */
+describe("callModel when the budget is spent on thinking", () => {
+  const originalFetch = globalThis.fetch;
+
+  function reply(blocks: unknown[], stopReason: string) {
+    return {
+      ok: true,
+      json: async () => ({ content: blocks, stop_reason: stopReason }),
+      text: async () => "",
+    } as Response;
+  }
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    delete process.env.MINIMAX_API_KEY;
+  });
+
+  it("retries with a bigger budget and returns the answer", async () => {
+    process.env.MINIMAX_API_KEY = "test-key";
+    const budgets: number[] = [];
+
+    globalThis.fetch = (async (_url: unknown, init?: { body?: string }) => {
+      budgets.push(JSON.parse(init?.body ?? "{}").max_tokens);
+      if (budgets.length === 1) {
+        return reply([{ type: "thinking", thinking: "..." }], "max_tokens");
+      }
+      return reply([{ type: "text", text: '{"weight_kg":95.2}' }], "end_turn");
+    }) as typeof fetch;
+
+    const out = await callModel({
+      system: "s",
+      messages: [{ role: "user", content: "95.2" }],
+      maxTokens: 400,
+    });
+
+    expect(out.text).toBe('{"weight_kg":95.2}');
+    expect(budgets).toEqual([400, 1600]);
+  });
+
+  it("does not retry when the answer arrived normally", async () => {
+    process.env.MINIMAX_API_KEY = "test-key";
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return reply([{ type: "text", text: "hello" }], "end_turn");
+    }) as typeof fetch;
+
+    const out = await callModel({
+      system: "s",
+      messages: [{ role: "user", content: "hi" }],
+      maxTokens: 400,
+    });
+
+    expect(out.text).toBe("hello");
+    expect(calls).toBe(1);
+  });
+
+  it("gives up rather than looping forever when the model never stops thinking", async () => {
+    process.env.MINIMAX_API_KEY = "test-key";
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return reply([{ type: "thinking", thinking: "..." }], "max_tokens");
+    }) as typeof fetch;
+
+    await expect(
+      callModel({ system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 400 }),
+    ).rejects.toThrow();
+
+    // Bounded: 400 -> 1600 -> 6400 -> 8000 (ceiling), then it stops.
+    expect(calls).toBeLessThanOrEqual(4);
+  });
+
+  it("still collects searches from a turn that also answered", async () => {
+    process.env.MINIMAX_API_KEY = "test-key";
+    globalThis.fetch = (async () =>
+      reply(
+        [
+          { type: "server_tool_use", input: { query: "basmati calories" } },
+          { type: "text", text: "about 120 kcal" },
+        ],
+        "end_turn",
+      )) as typeof fetch;
+
+    const out = await callModel({
+      system: "s",
+      messages: [{ role: "user", content: "calories?" }],
+      webSearch: true,
+    });
+
+    expect(out.searches).toEqual(["basmati calories"]);
+    expect(out.text).toBe("about 120 kcal");
   });
 });
