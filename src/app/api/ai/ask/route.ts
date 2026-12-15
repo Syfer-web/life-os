@@ -29,6 +29,7 @@ Rules:
 - Do not treat a partial food log as a low-calorie day. Say the log is incomplete.
 - When you search, name the source and give the URL.
 - Mark web results clearly, so the owner can tell what came from the internet and what came from their own records.
+- {SEARCH_RULE}
 - Plain English, short. No headers, no tables, no bullet walls. Two or three sentences unless asked for more.
 - Never claim to have changed anything. You cannot edit their records.
 
@@ -77,19 +78,50 @@ export async function POST(request: Request) {
   try {
     const { context, basis } = await buildAiContext(supabase, user.id);
 
+    // Search is billed per search, not per call, and the model decides how many
+    // to run. So the tally is read before the call and the tool is switched off
+    // once the budget is gone, rather than trusted to stay small.
+    const { data: searchesUsed, error: searchError } = await supabase.rpc("ai_searches_today");
+    if (searchError) {
+      console.error("[ai] search budget check failed", searchError.message);
+      return NextResponse.json(
+        { error: "Could not check the daily search limit. Try again." },
+        { status: 500 },
+      );
+    }
+    const budgetLeft = AI_LIMITS.search - (typeof searchesUsed === "number" ? searchesUsed : 0);
+    const maySearch = budgetLeft > 0;
+
+    const system = SYSTEM.replace("{CONTEXT}", context).replace(
+      "{SEARCH_RULE}",
+      maySearch
+        ? "You may search. Use as few searches as will answer the question - one if one will do."
+        : "Searching is switched off for the rest of today because the daily search budget is spent. Answer only from the owner's records, and if the question needs outside facts, say plainly that you cannot look them up today.",
+    );
+
     const reply = await callModel({
-      system: SYSTEM.replace("{CONTEXT}", context),
+      system,
       messages: [{ role: "user", content: question }],
       maxTokens: 900,
-      webSearch: true,
+      webSearch: maySearch,
       timeoutMs: 90_000,
     });
+
+    // Count what actually ran. If this fails the answer is still good, so the
+    // failure is logged rather than turned into an error for the owner.
+    if (reply.searches.length > 0) {
+      const { error: recordError } = await supabase.rpc("record_ai_searches", {
+        p_count: reply.searches.length,
+      });
+      if (recordError) console.error("[ai] could not record searches", recordError.message);
+    }
 
     return NextResponse.json({
       answer: reply.text,
       searchedWeb: reply.searches.length > 0,
       searches: reply.searches,
       basedOn: basis,
+      searchBudgetSpent: !maySearch,
     });
   } catch (err) {
     const message = err instanceof AiError ? err.userMessage : "The assistant could not answer just now.";

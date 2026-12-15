@@ -21,9 +21,18 @@ const MODEL = process.env.MINIMAX_MODEL || "MiniMax-M3.1-Flash";
 export const AI_LIMITS = {
   parse: 40,
   ask: 30,
+  /**
+   * Searches per day, counted apart from calls.
+   *
+   * MiniMax bills search per search and the model chooses how many to run, so
+   * the ask limit above does not bound the bill on its own - one question ran
+   * four searches in testing. This is the budget that does.
+   */
+  search: 60,
 } as const;
 
-export type AiKind = keyof typeof AI_LIMITS;
+/** The kinds gated before a call runs. Search is counted after, not before. */
+export type AiKind = "parse" | "ask";
 
 export class AiError extends Error {
   /** Safe to show the owner. Never contains the key. */
