@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { callModel, parseJsonObject, weightProposalSchema } from "./ai";
+import {
+  callModel,
+  foodProposalSchema,
+  normaliseFoodEntries,
+  parseJsonArray,
+  splitFoodEntries,
+  parseJsonObject,
+  weightProposalSchema,
+} from "./ai";
 
 /**
  * The model is told to reply with JSON and will sometimes wrap it in a fence
@@ -30,6 +38,238 @@ describe("parseJsonObject", () => {
 
   it("throws on malformed JSON", () => {
     expect(() => parseJsonObject('{"weight_kg": }')).toThrow();
+  });
+});
+
+/**
+ * A model that answers with a bare list instead of the object it was asked
+ * for still has good numbers in it. These pin the recovery.
+ */
+describe("parseJsonArray", () => {
+  it("reads a bare array", () => {
+    expect(parseJsonArray('[{"name":"roti"}]')).toEqual([{ name: "roti" }]);
+  });
+
+  it("reads a fenced array", () => {
+    expect(parseJsonArray('```json\n[{"name":"roti"}]\n```')).toEqual([{ name: "roti" }]);
+  });
+
+  it("reads an array with a sentence around it", () => {
+    expect(parseJsonArray('Here it is: [{"name":"roti"}] done.')).toEqual([{ name: "roti" }]);
+  });
+
+  it("throws rather than returning junk when there is no array", () => {
+    expect(() => parseJsonArray("I could not understand that.")).toThrow();
+  });
+
+  it("throws on malformed JSON", () => {
+    expect(() => parseJsonArray("[{name:}]")).toThrow();
+  });
+});
+
+/**
+ * A model writes "Afternoon snack" where the table wants
+ * "afternoon_snack", and sometimes answers with a bare list. These pin the
+ * corrections, because a proposal refused over a formatting slip loses good
+ * numbers the owner wanted.
+ */
+describe("splitFoodEntries", () => {
+  const good = {
+    logged_on: "2026-12-16",
+    meal_category: "lunch",
+    name: "cheese pasta",
+    quantity: 0.33,
+    unit: "portion",
+    kcal: 400,
+    protein_g: 15,
+    carbs_g: 55,
+    fat_g: 12,
+    note: null,
+  };
+
+  it("keeps an entry that can be saved", () => {
+    const out = splitFoodEntries({ entries: [good] }, "2026-12-16");
+    expect(out.entries).toHaveLength(1);
+    expect(out.dropped).toBe(0);
+  });
+
+  it("keeps the rest of the day when one entry cannot be saved", () => {
+    const out = splitFoodEntries(
+      { entries: [good, { ...good, name: "no amount" , quantity: 0 }] },
+      "2026-12-16",
+    );
+    expect(out.entries).toHaveLength(1);
+    expect(out.dropped).toBe(1);
+  });
+
+  it("logs for today when the note did not say which day", () => {
+    const out = splitFoodEntries(
+      { entries: [{ ...good, logged_on: "" }] },
+      "2026-12-16",
+    );
+    expect(out.entries[0].logged_on).toBe("2026-12-16");
+  });
+
+  it("reads a date the model wrote the UK way round", () => {
+    const out = splitFoodEntries(
+      { entries: [{ ...good, logged_on: "16/12/2026" }] },
+      "2026-12-16",
+    );
+    expect(out.entries[0].logged_on).toBe("2026-12-16");
+  });
+
+  it("cuts a note down to what the table takes rather than losing the day", () => {
+    const out = splitFoodEntries(
+      { entries: [{ ...good, note: "x".repeat(900) }] },
+      "2026-12-16",
+    );
+    expect(out.entries).toHaveLength(1);
+    expect(out.entries[0].note).toHaveLength(500);
+  });
+
+  it("cuts a name down to what the table takes", () => {
+    const out = splitFoodEntries(
+      { entries: [{ ...good, name: "y".repeat(400) }] },
+      "2026-12-16",
+    );
+    expect(out.entries).toHaveLength(1);
+    expect(out.entries[0].name).toHaveLength(160);
+  });
+
+  it("counts the entries past the limit the table takes", () => {
+    const many = Array.from({ length: 24 }, () => good);
+    const out = splitFoodEntries({ entries: many }, "2026-12-16");
+    expect(out.entries).toHaveLength(20);
+    expect(out.dropped).toBe(4);
+  });
+});
+
+describe("normaliseFoodEntries", () => {
+  it("reads the envelope it was asked for", () => {
+    const out = normaliseFoodEntries({ entries: [{ name: "roti" }] });
+    expect(out?.entries).toHaveLength(1);
+  });
+
+  it("reads a bare list", () => {
+    const out = normaliseFoodEntries([{ name: "roti" }]);
+    expect(out?.entries).toHaveLength(1);
+  });
+
+  it("reads a single object", () => {
+    const out = normaliseFoodEntries({ name: "roti" });
+    expect(out?.entries).toHaveLength(1);
+  });
+
+  it("lower-cases a meal category and swaps the space for an underscore", () => {
+    const out = normaliseFoodEntries({ entries: [{ meal_category: "Afternoon snack" }] });
+    expect((out?.entries[0] as { meal_category: string }).meal_category).toBe("afternoon_snack");
+  });
+
+  it("falls back to a snack for a category the table does not allow", () => {
+    const out = normaliseFoodEntries({ entries: [{ meal_category: "brunch" }] });
+    expect((out?.entries[0] as { meal_category: string }).meal_category).toBe("snack");
+  });
+
+  it("turns a missing note into null", () => {
+    const out = normaliseFoodEntries({ entries: [{ name: "roti" }] });
+    expect((out?.entries[0] as { note: unknown }).note).toBeNull();
+  });
+
+  it("keeps a note that is there", () => {
+    const out = normaliseFoodEntries({ entries: [{ name: "roti", note: "cost £13" }] });
+    expect((out?.entries[0] as { note: string }).note).toBe("cost £13");
+  });
+
+  it("returns nothing for a reply that is not a list", () => {
+    expect(normaliseFoodEntries("I could not understand that.")).toBeNull();
+    expect(normaliseFoodEntries({ entries: [] })).toBeNull();
+  });
+});
+
+/**
+ * A food entry is refused here, while the owner is looking at it, rather than
+ * being rejected by the database after they press Save. The bounds are the
+ * table's own CHECK constraints.
+ */
+describe("foodProposalSchema", () => {
+  const good = {
+    logged_on: "2026-12-16",
+    meal_category: "breakfast",
+    name: "roti",
+    quantity: 1,
+    unit: "roti",
+    kcal: 320,
+    protein_g: 11,
+    carbs_g: 58,
+    fat_g: 6,
+    note: null,
+  };
+
+  it("accepts a full entry", () => {
+    expect(foodProposalSchema.safeParse({ entries: [good] }).success).toBe(true);
+  });
+
+  it("accepts a fraction of a portion", () => {
+    expect(
+      foodProposalSchema.safeParse({ entries: [{ ...good, quantity: 0.33, unit: "portion" }] })
+        .success,
+    ).toBe(true);
+  });
+
+  it("accepts numbers written as strings", () => {
+    expect(
+      foodProposalSchema.safeParse({
+        entries: [{ ...good, kcal: "320", protein_g: "11" }],
+      }).success,
+    ).toBe(true);
+  });
+
+  it("accepts a note", () => {
+    expect(
+      foodProposalSchema.safeParse({ entries: [{ ...good, note: "cost £13" }] }).success,
+    ).toBe(true);
+  });
+
+  it("rejects an empty list", () => {
+    expect(foodProposalSchema.safeParse({ entries: [] }).success).toBe(false);
+  });
+
+  it("rejects a missing meal category", () => {
+    expect(
+      foodProposalSchema.safeParse({ entries: [{ ...good, meal_category: undefined }] }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a meal category the table does not allow", () => {
+    expect(
+      foodProposalSchema.safeParse({ entries: [{ ...good, meal_category: "brunch" }] }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a date that is not a date", () => {
+    expect(foodProposalSchema.safeParse({ entries: [{ ...good, logged_on: "16/12/2026" }] }).success).toBe(
+      false,
+    );
+  });
+
+  it("rejects an amount of nothing", () => {
+    expect(foodProposalSchema.safeParse({ entries: [{ ...good, quantity: 0 }] }).success).toBe(false);
+  });
+
+  it("rejects a negative amount", () => {
+    expect(foodProposalSchema.safeParse({ entries: [{ ...good, quantity: -1 }] }).success).toBe(false);
+  });
+
+  it("rejects an impossible calorie figure", () => {
+    expect(foodProposalSchema.safeParse({ entries: [{ ...good, kcal: 90000 }] }).success).toBe(false);
+  });
+
+  it("rejects an entry with no name", () => {
+    expect(foodProposalSchema.safeParse({ entries: [{ ...good, name: "" }] }).success).toBe(false);
+  });
+
+  it("rejects more entries than a day could hold", () => {
+    expect(foodProposalSchema.safeParse({ entries: Array(25).fill(good) }).success).toBe(false);
   });
 });
 

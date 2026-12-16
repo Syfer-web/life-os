@@ -146,6 +146,8 @@ export type TodayData = {
   enabledModules: ModuleKey[];
   weight: WeightSummary;
   nutrition: NutritionSummary;
+  /** Today's food entries, in the order they were logged. */
+  foods: TodayFood[];
   activity: ActivitySummary;
   water: WaterSummary;
   sleep: SleepSummary;
@@ -163,6 +165,16 @@ export type TodayData = {
 };
 
 const num = (v: unknown): number => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+
+/** One line of today's food diary. */
+export type TodayFood = {
+  name: string;
+  mealCategory: string;
+  quantity: number;
+  unit: string;
+  kcal: number;
+  proteinG: number;
+};
 
 export async function getTodayData(): Promise<TodayData | null> {
   const supabase = await createClient();
@@ -224,9 +236,10 @@ export async function getTodayData(): Promise<TodayData | null> {
       .limit(30),
     supabase
       .from("food_diary_entries")
-      .select("kcal, protein_g, carbs_g, fat_g, fibre_g")
+      .select("name, meal_category, quantity, unit, kcal, protein_g, carbs_g, fat_g, fibre_g")
       .eq("user_id", user.id)
-      .eq("logged_on", today),
+      .eq("logged_on", today)
+      .order("id", { ascending: true }),
     supabase
       .from("step_entries")
       .select("steps, walk_minutes, active_minutes")
@@ -419,6 +432,14 @@ export async function getTodayData(): Promise<TodayData | null> {
         .reverse()
         .map((w) => ({ on: w.logged_on as string, kg: Number(w.weight_kg) })),
     },
+    foods: foods.map((f) => ({
+      name: String(f.name ?? ""),
+      mealCategory: String(f.meal_category ?? "snack"),
+      quantity: num(f.quantity),
+      unit: String(f.unit ?? ""),
+      kcal: Math.round(num(f.kcal)),
+      proteinG: Math.round(num(f.protein_g)),
+    })),
     nutrition: {
       hasData: foods.length > 0,
       kcal: Math.round(kcal),

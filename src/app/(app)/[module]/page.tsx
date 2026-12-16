@@ -8,6 +8,7 @@ import { PageHero, SectionLabel } from "@/components/page-hero";
 import { RecordForm } from "@/components/record-form";
 import { RecordRow } from "@/components/record-row";
 import { AiWeightPrompt } from "@/components/ai-weight-prompt";
+import { AiFoodPrompt } from "@/components/ai-food-prompt";
 
 export const dynamic = "force-dynamic";
 
@@ -178,6 +179,7 @@ export default async function ModulePage({
                 Add {view.label.toLowerCase()}
               </summary>
               {view.table === "weight_entries" ? <AiWeightPrompt /> : null}
+              {view.table === "food_diary_entries" ? <AiFoodPrompt /> : null}
               <RecordForm table={view.table} label={view.label} fields={view.fields} today={today} />
             </details>
           ) : null}

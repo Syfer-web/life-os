@@ -106,6 +106,11 @@ export async function POST(request: Request) {
       // has more to reason about. 2000 keeps a normal answer inside one call.
       maxTokens: 2000,
       webSearch: maySearch,
+      // A question should not be able to spend the day's whole search budget
+      // on one turn. Three is enough to answer a question properly, and the
+      // ceiling is what keeps one turn from costing many searches.
+      maxSearches: 4,
+      searchMaxUses: 3,
       timeoutMs: 90_000,
     });
 

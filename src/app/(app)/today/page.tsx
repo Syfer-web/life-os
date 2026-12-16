@@ -14,10 +14,20 @@ import { getTodayData } from "@/lib/dashboard";
 import { dateTimeIn, longDateIn, money } from "@/lib/date";
 import { plural, shortTime } from "@/lib/health";
 import { InstallHint } from "@/components/install-hint";
+import { AiFoodPrompt } from "@/components/ai-food-prompt";
 import { PageHero, SectionLabel } from "@/components/page-hero";
 import type { ModuleKey } from "@/lib/modules";
 
 export const dynamic = "force-dynamic";
+
+/** The meal names the food diary uses, in the wording the owner sees. */
+const MEAL_LABEL: Record<string, string> = {
+  breakfast: "Breakfast",
+  lunch: "Lunch",
+  afternoon_snack: "Afternoon snack",
+  dinner: "Dinner",
+  snack: "Snack",
+};
 
 /**
  * Three card roles, so the page is not a wall of identical boxes: a metric
@@ -359,10 +369,39 @@ export default async function TodayPage() {
               </p>
             </div>
           </div>
-          {d.nutrition.hasData ? null : (
+          {d.foods.length > 0 ? (
+            <div className="mt-3">
+              <p className="text-xs font-semibold uppercase tracking-wide muted">
+                Logged today
+              </p>
+              <ul className="mt-1.5 space-y-1">
+                {d.foods.map((f, i) => (
+                  <li
+                    key={`${f.name}-${i}`}
+                    className="flex items-baseline justify-between gap-2 border-b border-[var(--border)] pb-1 text-sm last:border-0"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{f.name}</span>
+                      <span className="text-xs muted">
+                        {MEAL_LABEL[f.mealCategory] ?? f.mealCategory}
+                        {f.quantity > 0 ? ` · ${f.quantity} ${f.unit}` : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right tabular-nums">
+                      <span className="block">{f.kcal} kcal</span>
+                      <span className="block text-xs muted">{f.proteinG}g protein</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
             <p className="mt-3 text-sm muted">Nothing logged today.</p>
           )}
           <FoodForm />
+          <div className="mt-4 border-t border-[var(--border)] pt-4">
+            <AiFoodPrompt />
+          </div>
         </Card>
 
         <Card title="Protein" variant="metric">

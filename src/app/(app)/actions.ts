@@ -17,6 +17,7 @@ import {
 } from "@/lib/validation";
 import { sleepDurationMinutes } from "@/lib/health";
 import { moduleOfTable, viewForTable } from "@/lib/module-views";
+import { foodProposalSchema } from "@/lib/ai";
 import { nextDueDate, todayIn, zonedToUtc } from "@/lib/date";
 import { answerQuestion } from "@/lib/assistant";
 import { getTodayData } from "@/lib/dashboard";
@@ -573,6 +574,51 @@ export async function toggleModule(moduleKey: string, enabled: boolean) {
   if (error) return { ok: false, error: error.message };
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/**
+ * Save a set of proposed food entries.
+ *
+ * The model proposes; this validates and writes. Every entry is checked
+ * against the same bounds the proposal schema uses before anything reaches
+ * the table, and the whole set is written in one insert so a note about a
+ * whole day lands as a whole day rather than in pieces.
+ *
+ * The rows are marked as estimates with their source, because a figure looked
+ * up on the web is an estimate and the owner should be able to see that later.
+ */
+export async function addFoodEntries(entries: unknown) {
+  const { supabase, user } = await requireUser();
+  const parsed = foodProposalSchema.safeParse({ entries });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Those entries could not be saved. Check the amounts.",
+    };
+  }
+
+  const rows = parsed.data.entries.map((e) => ({
+    user_id: user.id,
+    logged_on: e.logged_on,
+    meal_category: e.meal_category,
+    name: e.name,
+    quantity: e.quantity,
+    unit: e.unit,
+    kcal: e.kcal,
+    protein_g: e.protein_g,
+    carbs_g: e.carbs_g,
+    fat_g: e.fat_g,
+    note: e.note,
+    is_estimate: true,
+    estimate_source: "ai assistant",
+  }));
+
+  const { error } = await supabase.from("food_diary_entries").insert(rows);
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/today");
+  revalidatePath("/fitness");
+  return { ok: true, saved: rows.length };
 }
 
 export async function removeDemoData() {
