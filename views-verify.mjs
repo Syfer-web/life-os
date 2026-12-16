@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import { readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 
-const BASE = "http://localhost:3156";
+const BASE = process.env.VERIFY_BASE ?? "http://localhost:3156";
 const creds = JSON.parse(readFileSync("/Users/sr/.hermes/credentials/life_os_supabase.json", "utf8"));
 const SUPABASE_URL = creds.url;
 const SERVICE = creds.service_role_key;
