@@ -120,6 +120,27 @@ export async function buildAiContext(
     out.push(`\nSTEPS, newest first:\n${steps.map((s) => `${s.logged_on} ${s.steps}`).join("\n")}`);
   }
 
+  // ---- water --------------------------------------------------------------
+  // Several drinks are logged per day, so the total is what answers a question.
+  const { data: water } = await supabase
+    .from("water_entries")
+    .select("logged_on, amount_ml")
+    .eq("user_id", userId)
+    .gte("logged_on", isoDaysAgo(today, 30))
+    .order("logged_on", { ascending: false });
+  if (water?.length) {
+    const perDay = new Map<string, number>();
+    for (const w of water) {
+      perDay.set(w.logged_on, (perDay.get(w.logged_on) ?? 0) + Number(w.amount_ml ?? 0));
+    }
+    basis.push(`${water.length} water entries`);
+    out.push(
+      `\nWATER, newest first, ml per day:\n${Array.from(perDay)
+        .map(([day, ml]) => `${day} ${ml}`)
+        .join("\n")}`,
+    );
+  }
+
   // ---- workouts -----------------------------------------------------------
   const { data: workouts } = await supabase
     .from("workout_sessions")

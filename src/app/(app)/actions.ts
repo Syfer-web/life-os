@@ -490,9 +490,12 @@ export async function deleteRecord(formData: FormData) {
   const { supabase, user } = await requireUser();
   const table = String(formData.get("table") ?? "");
   const id = String(formData.get("id") ?? "");
+  const view = viewForTable(table);
   const moduleKey = moduleOfTable(table);
 
-  if (!viewForTable(table) || !moduleKey || !id) {
+  // A shared reference table belongs to nobody: the row offers no controls, and
+  // the ownership filter below would fail on a column it does not have.
+  if (!view || !moduleKey || !id || view.shared) {
     return { ok: false, error: "That record cannot be removed from here." };
   }
 

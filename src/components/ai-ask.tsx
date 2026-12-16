@@ -12,6 +12,8 @@ type Answer = {
   searchedWeb: boolean;
   searches: string[];
   basedOn: string[];
+  /** Today's search allowance is used up, so the answer came from records only. */
+  searchBudgetSpent?: boolean;
 };
 
 /**
@@ -94,6 +96,12 @@ export function AiAsk() {
           </p>
           {result.searches.length > 0 ? (
             <p className="text-xs muted">Searched: {result.searches.join(" · ")}</p>
+          ) : null}
+          {result.searchBudgetSpent ? (
+            <p className="text-xs text-[var(--warn)]">
+              Today&apos;s web searches are used up, so this answer came from your records only. It
+              resets tomorrow.
+            </p>
           ) : null}
         </div>
       ) : null}

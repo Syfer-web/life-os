@@ -30,10 +30,11 @@ async function loadView(
   const select = Array.from(
     new Set(["id", ...view.columns.map((c) => c.key), ...(view.fields ?? []).map((f) => f.key)]),
   ).join(",");
-  const { data, error } = await supabase
-    .from(view.table)
-    .select(select)
-    .eq("user_id", userId)
+  // A shared reference table has no `user_id` column, so filtering by owner
+  // would fail the whole query rather than return nothing.
+  const base = supabase.from(view.table).select(select);
+  const filtered = view.shared ? base : base.eq("user_id", userId);
+  const { data, error } = await filtered
     .order(view.orderBy, { ascending: view.ascending ?? false })
     .limit(view.limit ?? 10);
   return { view, rows: (data ?? []) as unknown as Array<Record<string, unknown>>, error };
@@ -141,12 +142,14 @@ export default async function ModulePage({
                         {c.label}
                       </th>
                     ))}
-                    <th
-                      scope="col"
-                      className="sticky right-0 bg-[var(--surface)] py-2 pl-3 text-right text-xs font-medium uppercase tracking-wide muted"
-                    >
-                      <span className="sr-only">Remove</span>
-                    </th>
+                    {view.shared ? null : (
+                      <th
+                        scope="col"
+                        className="sticky right-0 bg-[var(--surface)] py-2 pl-3 text-right text-xs font-medium uppercase tracking-wide muted"
+                      >
+                        <span className="sr-only">Remove</span>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -161,6 +164,7 @@ export default async function ModulePage({
                       timezone={timezone}
                       label={view.label}
                       markPaid={view.markPaid}
+                      shared={view.shared}
                     />
                   ))}
                 </tbody>

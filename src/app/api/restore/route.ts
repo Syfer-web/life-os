@@ -10,6 +10,16 @@ export const dynamic = "force-dynamic";
  */
 const SKIPPED = new Set(["documents", "progress_photos"]);
 
+/**
+ * Restores allowed per owner per day.
+ *
+ * Restore upserts across every personal table, so it is the one write route
+ * with no natural ceiling. The count lives in public.ai_usage alongside the AI
+ * allowances, which is durable across serverless instances - an in-memory
+ * counter would reset on every cold start and cap nothing.
+ */
+const RESTORE_LIMIT = 5;
+
 type TableResult = { table: string; rows: number; error: string | null };
 
 /**
@@ -26,6 +36,26 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+
+  const { data: allowed, error: usageError } = await supabase.rpc("bump_ai_usage", {
+    p_kind: "restore",
+    p_limit: RESTORE_LIMIT,
+  });
+  if (usageError) {
+    console.error("[restore] usage check failed", usageError.message);
+    return NextResponse.json(
+      { error: "Could not check the daily limit. Try again." },
+      { status: 500 },
+    );
+  }
+  if (allowed !== true) {
+    return NextResponse.json(
+      {
+        error: `That is ${RESTORE_LIMIT} restores for today. The limit resets overnight, and your data is unchanged.`,
+      },
+      { status: 429 },
+    );
   }
 
   const body = await request.json().catch(() => null);

@@ -42,6 +42,7 @@ export function RecordRow({
   timezone,
   label,
   markPaid,
+  shared,
 }: {
   table: string;
   columns: ViewColumn[];
@@ -51,6 +52,8 @@ export function RecordRow({
   timezone: string;
   label: string;
   markPaid?: boolean;
+  /** A shared reference row belongs to nobody, so it offers no controls. */
+  shared?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
@@ -72,30 +75,32 @@ export function RecordRow({
             {formatCell(row[c.key], c.format, currency)}
           </td>
         ))}
-        <td className="sticky right-0 bg-[var(--surface)] py-2.5 pl-3 text-right align-top">
-          <div className="flex justify-end gap-1">
-            {markPaid ? (
-              <MarkPaidButton table={table} id={String(row.id ?? "")} name={name} />
-            ) : null}
-            {fields ? (
-              <button
-                type="button"
-                onClick={() => setEditing((v) => !v)}
-                aria-expanded={editing}
-                className={QUIET}
-              >
-                {editing ? "Cancel" : "Edit"}
-              </button>
-            ) : null}
-            <DeleteRecordButton table={table} id={String(row.id ?? "")} name={name} />
-          </div>
-        </td>
+        {shared ? null : (
+          <td className="sticky right-0 bg-[var(--surface)] py-2.5 pl-3 text-right align-top">
+            <div className="flex justify-end gap-1">
+              {markPaid ? (
+                <MarkPaidButton table={table} id={String(row.id ?? "")} name={name} />
+              ) : null}
+              {fields ? (
+                <button
+                  type="button"
+                  onClick={() => setEditing((v) => !v)}
+                  aria-expanded={editing}
+                  className={QUIET}
+                >
+                  {editing ? "Cancel" : "Edit"}
+                </button>
+              ) : null}
+              <DeleteRecordButton table={table} id={String(row.id ?? "")} name={name} />
+            </div>
+          </td>
+        )}
       </tr>
 
       {editing && fields ? (
         <tr className="border-b border-[var(--border)]/60">
           <td colSpan={columns.length + 1} className="p-3">
-            <form action={formAction} className="space-y-3">
+            <form action={formAction} noValidate className="space-y-3">
               <input type="hidden" name="table" value={table} />
               <input type="hidden" name="id" value={String(row.id ?? "")} />
               <div className="grid gap-3 sm:grid-cols-2">

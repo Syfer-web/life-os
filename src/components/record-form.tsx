@@ -55,7 +55,12 @@ export function RecordForm({
   }, [state]);
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="mt-3 space-y-3">
+    // noValidate: the browser's own "this field is required" bubble is easy to
+    // miss on a phone and would hide the server's plain-language message. The
+    // action validates every field itself and answers with wording the user can
+    // act on, so the native bubble is turned off and the `required` attributes
+    // are left in place for screen readers only.
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="mt-3 space-y-3">
       <input type="hidden" name="table" value={table} />
       <div className="grid gap-3 sm:grid-cols-2">
         {fields.map((f) => {

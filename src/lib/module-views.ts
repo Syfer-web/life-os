@@ -60,6 +60,12 @@ export type RecordView = {
   upsertOn?: string[];
   /** Shows a "Paid" control that rolls the due date forward. */
   markPaid?: boolean;
+  /**
+   * A reference table shared by every account rather than owned by one person.
+   * It has no `user_id` column, so the page must not filter by owner and the
+   * row must not offer Edit or Remove - the database only grants SELECT.
+   */
+  shared?: boolean;
 };
 
 export const MODULE_VIEWS: Record<string, RecordView[]> = {
@@ -252,11 +258,85 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "logged_on", label: "Date", format: "date" },
         { key: "meal_category", label: "Meal" },
         { key: "name", label: "Food" },
+        { key: "quantity", label: "Amount", format: "number" },
         { key: "kcal", label: "kcal", format: "number" },
         { key: "protein_g", label: "Protein (g)", format: "number" },
       ],
       orderBy: "logged_on",
       limit: 20,
+      fields: [
+        { key: "logged_on", label: "Date", type: "date", required: true, defaultToday: true },
+        {
+          key: "meal_category",
+          label: "Meal",
+          type: "select",
+          required: true,
+          options: ["breakfast", "lunch", "afternoon_snack", "dinner", "snack"],
+        },
+        { key: "name", label: "Food", type: "text", required: true, placeholder: "e.g. Basmati rice" },
+        { key: "quantity", label: "Amount", type: "number", required: true, step: "0.1", placeholder: "e.g. 180" },
+        { key: "unit", label: "Unit", type: "text", placeholder: "g" },
+        { key: "kcal", label: "Calories", type: "number", placeholder: "e.g. 234" },
+        { key: "protein_g", label: "Protein (g)", type: "number", step: "0.1" },
+        { key: "carbs_g", label: "Carbs (g)", type: "number", step: "0.1" },
+        { key: "fat_g", label: "Fat (g)", type: "number", step: "0.1" },
+        { key: "note", label: "Note", type: "textarea" },
+      ],
+    },
+    {
+      table: "step_entries",
+      label: "Steps",
+      columns: [
+        { key: "logged_on", label: "Date", format: "date" },
+        { key: "steps", label: "Steps", format: "number" },
+        { key: "walk_minutes", label: "Walk (min)", format: "number" },
+        { key: "distance_km", label: "Distance (km)", format: "number" },
+        { key: "note", label: "Note" },
+      ],
+      orderBy: "logged_on",
+      // One row per day, so a second entry updates the first rather than
+      // failing on step_entries_user_id_logged_on_key.
+      upsertOn: ["user_id", "logged_on"],
+      fields: [
+        { key: "logged_on", label: "Date", type: "date", required: true, defaultToday: true },
+        { key: "steps", label: "Steps", type: "number", required: true, placeholder: "e.g. 8400" },
+        { key: "walk_minutes", label: "Walk (min)", type: "number" },
+        { key: "distance_km", label: "Distance (km)", type: "number", step: "0.01" },
+        { key: "active_minutes", label: "Active (min)", type: "number" },
+        { key: "note", label: "Note", type: "textarea" },
+      ],
+    },
+    {
+      table: "water_entries",
+      label: "Water",
+      columns: [
+        { key: "logged_on", label: "Date", format: "date" },
+        { key: "amount_ml", label: "Amount (ml)", format: "number" },
+        { key: "logged_at", label: "Logged", format: "time" },
+      ],
+      orderBy: "logged_at",
+      limit: 20,
+      fields: [
+        { key: "logged_on", label: "Date", type: "date", required: true, defaultToday: true },
+        { key: "amount_ml", label: "Amount (ml)", type: "number", required: true, placeholder: "e.g. 500" },
+      ],
+    },
+    {
+      table: "foods",
+      label: "Food reference",
+      columns: [
+        { key: "name", label: "Food" },
+        { key: "category", label: "Category" },
+        { key: "state", label: "State" },
+        { key: "per_100g_kcal", label: "kcal / 100g", format: "number" },
+        { key: "per_100g_protein", label: "Protein (g)", format: "number" },
+        { key: "per_100g_carbs", label: "Carbs (g)", format: "number" },
+        { key: "per_100g_fat", label: "Fat (g)", format: "number" },
+      ],
+      orderBy: "name",
+      ascending: true,
+      limit: 200,
+      shared: true,
     },
     {
       table: "workout_sessions",
@@ -461,6 +541,25 @@ export const MODULE_VIEWS: Record<string, RecordView[]> = {
         { key: "remind_at", label: "When", type: "datetime", required: true },
         { key: "recurrence", label: "Repeats", type: "text", placeholder: "e.g. Yearly" },
         { key: "is_shared", label: "Shared with the household", type: "checkbox" },
+      ],
+    },
+    {
+      table: "daily_tasks",
+      label: "Daily tasks",
+      columns: [
+        { key: "task_date", label: "Date", format: "date" },
+        { key: "title", label: "Task" },
+        { key: "time_block", label: "When" },
+        { key: "done", label: "Done", format: "bool" },
+      ],
+      orderBy: "task_date",
+      limit: 30,
+      fields: [
+        { key: "task_date", label: "Date", type: "date", required: true, defaultToday: true },
+        { key: "title", label: "Task", type: "text", required: true, placeholder: "e.g. Order repeat prescription" },
+        { key: "time_block", label: "When", type: "text", placeholder: "e.g. Morning" },
+        { key: "is_shared", label: "Shared with the household", type: "checkbox" },
+        { key: "done", label: "Done", type: "checkbox" },
       ],
     },
   ],
