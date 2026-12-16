@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ModuleToggles, ProfileForm } from "@/components/forms";
 import { DeleteAccount } from "@/components/delete-account";
+import { ChangePassword } from "@/components/change-password";
 import { RestoreBackup } from "@/components/restore-backup";
 import { PageHero, SectionLabel } from "@/components/page-hero";
 import { createClient } from "@/lib/supabase/server";
@@ -82,6 +83,15 @@ export default async function SettingsPage() {
           Targets are estimates. Recalibrate them from your real weight trend, not from a formula.
         </p>
         <ProfileForm profile={p} />
+      </section>
+
+      <SectionLabel>Password</SectionLabel>
+      <section className="card p-5">
+        <p className="mb-3 text-sm muted">
+          This app has no forgotten-password email, so keep the password somewhere you can reach it.
+          Changing it here keeps you signed in on this device.
+        </p>
+        <ChangePassword email={user.email ?? ""} />
       </section>
 
       <SectionLabel>Modules</SectionLabel>
