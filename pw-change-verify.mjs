@@ -51,15 +51,22 @@ async function signIn(password) {
 await signIn(OLD);
 check("signed in with the original password", true, page.url());
 
-await page.goto(`${BASE}/settings`, { waitUntil: "domcontentloaded" });
+await page.goto(`${BASE}/settings`, { waitUntil: "networkidle" });
 await page.waitForSelector('button:has-text("Change password")', { timeout: 20000 });
 check("Settings offers Change password", true);
 
-const section = page.locator("section").filter({ has: page.locator('button:has-text("Change password")') }).first();
-await section.locator('button:has-text("Change password")').click();
-
 // Scoped to the form so the trigger button and the submit button do not clash.
 const form = page.locator("form").filter({ has: page.locator('input[autocomplete="current-password"]') }).first();
+
+// The button only opens the form once the page has hydrated, so wait for that
+// before the first click and try again if the form has not appeared.
+const trigger = page.locator("button").filter({ hasText: /^\s*Change password\s*$/ }).first();
+await page.waitForFunction(() => !!document.querySelector('input[autocomplete="current-password"], button'), null, { timeout: 20000 });
+for (let attempt = 1; attempt <= 3; attempt++) {
+  await trigger.click();
+  if (await form.locator('input[autocomplete="current-password"]').count()) break;
+  await page.waitForTimeout(1500);
+}
 const cur = form.locator('input[autocomplete="current-password"]');
 const nw = form.locator('input[autocomplete="new-password"]').first();
 const cf = form.locator('input[autocomplete="new-password"]').nth(1);

@@ -90,8 +90,24 @@ try {
   await prompt.fill(
     "A really quite unusually long descriptive name for a cheese pasta with chicken thigh and vegetables from the canteen, plus a glass of milk",
   );
+  const apiAnswer = page.waitForResponse(
+    (r) => r.url().includes("/api/ai/food"),
+    { timeout: 240000 },
+  );
   await page.getByRole("button", { name: "Work out the entries" }).click();
-  await page.locator('#ai_food_prompt button[aria-expanded]').first().waitFor({ timeout: 240000 });
+  const response = await apiAnswer;
+  const body = await response.json().catch(() => ({}));
+  console.log(`   food route: ${response.status()} in ${Math.round(response.request().timing().responseEnd - response.request().timing().requestStart)}ms`);
+  if (response.status() !== 200) {
+    console.log(`   route error: ${JSON.stringify(body).slice(0, 300)}`);
+  }
+  const alertText = await page.locator('#ai_food_prompt [role="alert"]').first().textContent().catch(() => null);
+  if (alertText) console.log(`   alert shown: ${alertText.trim()}`);
+  await page
+    .locator('#ai_food_prompt button[aria-expanded]')
+    .first()
+    .waitFor({ timeout: 30000 })
+    .catch(() => {});
   check("proposal renders on mobile", (await page.locator('#ai_food_prompt button[aria-expanded]').count()) > 0);
 
   await measure("with proposal");

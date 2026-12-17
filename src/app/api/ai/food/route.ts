@@ -188,7 +188,7 @@ export async function POST(request: Request) {
       webSearch: maySearch,
       maxSearches: FOOD_SEARCH_CAP,
       searchMaxUses: FOOD_SEARCH_CAP,
-      timeoutMs: 180_000,
+      timeoutMs: 120_000,
     });
 
     if (reply.searches.length > 0) {
@@ -222,7 +222,7 @@ export async function POST(request: Request) {
           ],
           maxTokens: 6000,
           webSearch: false,
-          timeoutMs: 120_000,
+          timeoutMs: 60_000,
         });
         const second = readProposal(repaired.text, today);
         if (second.ok) {
