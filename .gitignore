@@ -43,3 +43,15 @@ next-env.d.ts
 
 # Hermes project knowledge (local only)
 knowledge.md
+
+# Local verification harnesses (they read local credentials and never ship)
+ai-verify.mjs
+prod-verify.mjs
+views-verify.mjs
+restore-cap-verify.mjs
+food-mobile-check.mjs
+food-parse-check.mjs
+food-raw-check.mjs
+food-rls-verify.mjs
+food-verify.mjs
+pw-change-verify.mjs
